@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SecureBank | Account Management</title>
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar" id="sidebar">
+
+    <div class="brand">
+        <div class="brand-icon">
+            <i class="bi bi-bank"></i>
+        </div>
+
+        <div>
+            <h5>Banking System</h5>
+            <small>Admin Portal</small>
+        </div>
+    </div>
+
+    <div class="sidebar-menu">
+
+        <div class="menu-title">Administration</div>
+
+        <a href="admin-dashboard.html" class="menu-link">
+            <i class="bi bi-grid"></i>
+            Dashboard
+        </a>
+
+        <a href="account.html" class="menu-link active">
+            <i class="bi bi-people"></i>
+            Customer Accounts
+        </a>
+
+        <a href="admin-dashboard.html#recentTransactions" class="menu-link">
+            <i class="bi bi-arrow-left-right"></i>
+            Transactions
+        </a>
+
+        <a href="admin-dashboard.html#failedTransactions" class="menu-link">
+            <i class="bi bi-exclamation-triangle"></i>
+            Failed Transactions
+        </a>
+
+        <div class="menu-title">Account</div>
+
+        <a href="#" class="menu-link" id="logoutLink">
+            <i class="bi bi-box-arrow-right"></i>
+            Logout
+        </a>
+
+    </div>
+
+</aside>
+
+
+<!-- MAIN CONTENT -->
+<main class="main-content">
+
+    <!-- TOPBAR -->
+    <header class="topbar">
+
+        <div class="d-flex align-items-center gap-3">
+
+            <button class="mobile-menu-btn" id="menuToggle">
+                <i class="bi bi-list"></i>
+            </button>
+
+            <div class="breadcrumb-text">
+                Banking System
+                <span class="mx-2">/</span>
+                <strong>Account Management</strong>
+            </div>
+
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+
+            <div class="search-box">
+                <i class="bi bi-search text-secondary"></i>
+                <input
+                type="text"
+                id="topSearch"
+                placeholder="Search accounts..."
+                >
+            </div>
+
+            <div class="topbar-actions">
+
+                <span class="top-icon">
+                    <i class="bi bi-shield-check"></i>
+                </span>
+
+                <span class="top-icon">
+                    <i class="bi bi-bell"></i>
+                </span>
+
+                <div class="profile-avatar">AD</div>
+
+            </div>
+
+        </div>
+
+    </header>
+
+
+    <!-- PAGE CONTENT -->
+    <section class="page-content">
+
+        <div class="session-label">
+            <i class="bi bi-lock me-1"></i>
+            SECURE SESSION
+            <span class="mx-2">•</span>
+            ACCOUNT MANAGEMENT
+        </div>
+
+
+        <!-- PAGE HEADING -->
+        <div class="page-heading">
+
+            <div>
+                <h2>Account Management</h2>
+                <p>Create, manage and monitor customer bank accounts.</p>
+            </div>
+
+            <a href="#createAccount" class="btn-primary-custom">
+                <i class="bi bi-plus-lg me-1"></i>
+                Create New Account
+            </a>
+
+        </div>
+
+
+        <!-- SUMMARY CARDS -->
+        <div class="row g-3 mb-4">
+
+            <div class="col-6 col-lg-4">
+
+                <div class="summary-card">
+
+                    <div class="summary-top">
+                        <span class="summary-title">Total Accounts</span>
+
+                        <div class="summary-icon icon-blue">
+                            <i class="bi bi-people"></i>
+                        </div>
+                    </div>
+
+                    <div class="summary-number" id="totalAccounts">--</div>
+
+                </div>
+
+            </div>
+
+
+            <div class="col-6 col-lg-4">
+
+                <div class="summary-card">
+
+                    <div class="summary-top">
+                        <span class="summary-title">Active Accounts</span>
+
+                        <div class="summary-icon icon-green">
+                            <i class="bi bi-check-circle"></i>
+                        </div>
+                    </div>
+
+                    <div class="summary-number" id="activeAccounts">--</div>
+
+                </div>
+
+            </div>
+
+
+            <div class="col-12 col-lg-4">
+
+                <div class="summary-card">
+
+                    <div class="summary-top">
+                        <span class="summary-title">Total Account Balance</span>
+
+                        <div class="summary-icon icon-orange">
+                            <i class="bi bi-currency-exchange"></i>
+                        </div>
+                    </div>
+
+                    <div class="summary-number" style="font-size:20px;">
+                        LKR <span id="totalBalance">--</span>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- CREATE ACCOUNT FORM -->
+        <div class="content-card" id="createAccount">
+
+            <div class="card-heading">
+                <i class="bi bi-person-plus me-2" style="color:#10877f;"></i>
+                Create New Bank Account
+            </div>
+
+            <div class="card-subtitle">
+                Enter customer information to register a new bank account.
+            </div>
+
+
+            <form id="accountForm">
+
+                <div class="row g-3">
+
+                    <!-- CUSTOMER NAME -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="customerName">
+                            Customer Full Name *
+                        </label>
+
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="customerName"
+                            name="customerName"
+                            placeholder="Enter customer's full name"
+                            required
+                            maxlength="100"
+                        >
+
+                    </div>
+
+
+                    <!-- EMAIL -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="email">
+                            Email Address *
+                        </label>
+
+                        <input
+                            type="email"
+                            class="form-control"
+                            id="email"
+                            name="email"
+                            placeholder="example@email.com"
+                            required
+                            maxlength="150"
+                        >
+
+                    </div>
+
+
+                    <!-- PHONE -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="phone">
+                            Contact Number *
+                        </label>
+
+                        <input
+                            type="tel"
+                            class="form-control"
+                            id="phone"
+                            name="phone"
+                            placeholder="Enter contact number"
+                            required
+                            maxlength="15"
+                        >
+
+                    </div>
+
+
+                    <!-- NIC -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="nic">
+                            NIC Number *
+                        </label>
+
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="nic"
+                            name="nic"
+                            placeholder="Enter NIC number"
+                            required
+                            maxlength="12"
+                        >
+
+                    </div>
+
+
+                    <!-- ADDRESS -->
+                    <div class="col-12">
+
+                        <label class="form-label" for="address">
+                            Residential Address *
+                        </label>
+
+                        <textarea
+                            class="form-control"
+                            id="address"
+                            name="address"
+                            rows="2"
+                            placeholder="Enter customer's residential address"
+                            required
+                            maxlength="300"
+                        ></textarea>
+
+                    </div>
+
+
+                    <!-- ACCOUNT NUMBER -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="accountNumber">
+                            Account Number *
+                        </label>
+
+                        <div class="account-number-box">
+
+                            <input
+                                type="text"
+                                class="form-control"
+                                id="accountNumber"
+                                name="accountNumber"
+                                placeholder="Generate account number"
+                                readonly
+                                required
+                            >
+
+                            <button
+                                type="button"
+                                class="generate-btn"
+                                id="generateAccountNumber"
+                            >
+                                <i class="bi bi-arrow-repeat me-1"></i>
+                                Generate
+                            </button>
+
+                        </div>
+
+                        <div class="form-hint">
+                            Account number will be generated by the system.
+                        </div>
+
+                    </div>
+
+
+                    <!-- ACCOUNT TYPE -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="accountType">
+                            Account Type *
+                        </label>
+
+                        <select
+                            class="form-select"
+                            id="accountType"
+                            name="accountType"
+                            required
+                        >
+
+                            <option value="">Select account type</option>
+                            <option value="Savings">Savings Account</option>
+                            <option value="Current">Current Account</option>
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- INITIAL DEPOSIT -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="initialDeposit">
+                            Initial Deposit (LKR) *
+                        </label>
+
+                        <input
+                            type="number"
+                            class="form-control"
+                            id="initialDeposit"
+                            name="initialDeposit"
+                            placeholder="Enter initial deposit"
+                            min="0.01"
+                            step="0.01"
+                            required
+                        >
+
+                        <div class="form-hint">
+                            Deposit must be greater than zero.
+                        </div>
+
+                    </div>
+
+
+                    <!-- OPENING DATE -->
+                    <div class="col-md-6">
+
+                        <label class="form-label" for="openingDate">
+                            Account Opening Date *
+                        </label>
+
+                        <input
+                            type="date"
+                            class="form-control"
+                            id="openingDate"
+                            name="openingDate"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <!-- FORM ACTIONS -->
+                <div class="form-actions">
+
+                    <button
+                        type="reset"
+                        class="btn-secondary-custom"
+                        id="resetForm"
+                    >
+                        <i class="bi bi-arrow-counterclockwise me-1"></i>
+                        Reset
+                    </button>
+
+                    <button
+                        type="submit"
+                        class="btn-primary-custom"
+                    >
+                        <i class="bi bi-check-lg me-1"></i>
+                        Create Account
+                    </button>
+
+                </div>
+
+            </form>
+
+        </div>
+
+
+<!-- ACCOUNT CREATION SUCCESS -->
+<div id="accountSuccessCard" class="content-card mt-4" style="display:none;">
+
+    <div class="d-flex align-items-center gap-2 mb-3">
+        <i class="bi bi-check-circle-fill text-success fs-3"></i>
+        <div>
+            <h5 class="mb-0">Account Created Successfully!</h5>
+            <small class="text-secondary">Customer login credentials have been generated.</small>
+        </div>
+    </div>
+
+    <hr>
+
+    <h6 class="mb-3">Customer Account Details</h6>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <small class="text-secondary">Customer Name</small>
+            <div id="successCustomerName" class="fw-semibold">-</div>
+        </div>
+
+        <div class="col-md-6">
+            <small class="text-secondary">Account Number</small>
+            <div id="successAccountNumber" class="fw-semibold">-</div>
+        </div>
+
+        <div class="col-md-6">
+            <small class="text-secondary">Account Type</small>
+            <div id="successAccountType" class="fw-semibold">-</div>
+        </div>
+
+        <div class="col-md-6">
+            <small class="text-secondary">Initial Balance</small>
+            <div id="successBalance" class="fw-semibold">-</div>
+        </div>
+    </div>
+
+    <hr>
+
+    <h6 class="mb-3">
+        <i class="bi bi-person-lock me-1"></i>
+        Customer Login Details
+    </h6>
+
+    <div class="mb-3">
+        <label class="form-label">Login Email</label>
+        <input type="text" id="successLoginEmail" class="form-control" readonly>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">Temporary Password</label>
+        <input type="text" id="successTemporaryPassword" class="form-control" readonly>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" id="copyPasswordButton" class="btn btn-outline-primary">
+            <i class="bi bi-clipboard me-1"></i> Copy Password
+        </button>
+
+        <button type="button" id="copyLoginDetailsButton" class="btn btn-primary">
+            <i class="bi bi-clipboard-check me-1"></i> Copy Login Details
+        </button>
+    </div>
+
+    <div class="alert alert-warning mt-3 mb-0">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Save these login details securely. The temporary password will not be shown again after leaving this page.
+    </div>
+
+</div>
+
+
+
+        <!-- ALL ACCOUNTS TABLE -->
+        <div class="table-card">
+
+            <div class="table-header">
+
+                <div>
+                    <h6>All Customer Accounts</h6>
+                    <p>View and manage registered customer accounts.</p>
+                </div>
+
+                <div class="table-search">
+
+                    <div class="input-group">
+
+                        <span class="input-group-text bg-white">
+                            <i class="bi bi-search"></i>
+                        </span>
+
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="searchAccounts"
+                            placeholder="Search by name or account number..."
+                        >
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="table-responsive">
+
+                <table class="table">
+
+                    <thead>
+
+                        <tr>
+                            <th>ACCOUNT NUMBER</th>
+                            <th>CUSTOMER DETAILS</th>
+                            <th>ACCOUNT TYPE</th>
+                            <th>OPENING DATE</th>
+                            <th>BALANCE</th>
+                            <th>STATUS</th>
+                            <th>ACTIONS</th>
+                        </tr>
+
+                    </thead>
+
+
+                    <tbody id="accountsTableBody">
+
+                        <tr>
+                            <td colspan="7" class="empty-row">
+
+                                <i class="bi bi-inbox fs-4 d-block mb-2"></i>
+
+                                No customer accounts available yet.
+
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+
+            <div class="p-3 border-top text-secondary" style="font-size:10px;">
+                Customer account records
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- FOOTER -->
+    <footer class="footer">
+
+        <span>
+            © 2026 Banking Transaction Error Management System
+        </span>
+
+        <span>
+            <i class="bi bi-shield-check me-1"></i>
+            Account Management Module
+        </span>
+
+    </footer>
+
+</main>
+
+
+<!-- MOBILE MENU -->
+<script>
+
+    const menuToggle = document.getElementById("menuToggle");
+    const sidebar = document.getElementById("sidebar");
+
+    menuToggle.addEventListener("click", function () {
+        sidebar.classList.toggle("show");
+    });
+
+    document.addEventListener("click", function (event) {
+
+        if (
+            window.innerWidth <= 991 &&
+            !sidebar.contains(event.target) &&
+            !menuToggle.contains(event.target)
+        ) {
+            sidebar.classList.remove("show");
+        }
+
+    });
+
+    // Set today's date using local time
+    function setDefaultOpeningDate() {
+
+        const today = new Date();
+
+        const year = today.getFullYear();
+
+        const month = String(
+            today.getMonth() + 1
+        ).padStart(2, "0");
+
+        const day = String(
+            today.getDate()
+        ).padStart(2, "0");
+
+        const todayDate = `${year}-${month}-${day}`;
+
+        const openingDate = document.getElementById("openingDate");
+
+        openingDate.max = todayDate;
+
+        if (!openingDate.value) {
+            openingDate.value = todayDate;
+        }
+    }
+
+    setDefaultOpeningDate();
+
+</script>
+
+
+<!-- Account JavaScript -->
+<script src="js/accounts.js"></script>
+
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+</body>
+</html>
