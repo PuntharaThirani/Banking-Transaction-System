@@ -364,7 +364,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             event.preventDefault();
 
-            alert("Deposit module will be connected with Member 2's module.");
+            window.location.href = "deposit.html";
 
         });
 
@@ -377,7 +377,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             event.preventDefault();
 
-            alert("Withdrawal module will be connected with Member 2's module.");
+            window.location.href = "withdraw.html";
 
         });
 

@@ -12,7 +12,7 @@ requireMethod("GET");
 
 // 2. CHECK ADMIN AUTHENTICATION
 
-requireAdmin();
+//requireAdmin();
 
 try {
 

@@ -30,7 +30,7 @@ try {
 
             (SELECT COUNT(*)
              FROM transactions
-             WHERE status = 'ROLLED BACK')
+             WHERE status = 'ROLLED_BACK')
              AS rolled_back_transactions,
 
             (SELECT COUNT(*)
@@ -52,7 +52,7 @@ try {
         SELECT
             transaction_id,
             transaction_type,
-            account_number,
+            CONCAT_WS(' -> ', from_account, to_account) AS account_number,
             amount,
             status,
             created_at
