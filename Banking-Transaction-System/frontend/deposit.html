@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Deposit Funds — Banking Transaction Error Management</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <style>
+        .txn-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; align-items: start; }
+        @media (max-width: 900px) { .txn-grid { grid-template-columns: 1fr; } }
+        .quick-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .quick-chip { border: 1px solid #cde9e5; background: #e8f5f3; color: #10877f; border-radius: 999px; padding: 5px 12px; font-size: 11px; font-weight: 600; cursor: pointer; }
+        .quick-chip:hover { background: #d4efeb; }
+        .feedback-text { font-size: 11px; margin-top: 6px; font-weight: 500; }
+        .feedback-valid { color: #16895f; }
+        .feedback-error { color: #d54c54; }
+        .feedback-neutral { color: #7b8ba0; }
+        .balance-pill { background: #f4f6fa; border: 1px solid #e4eaf1; border-radius: 8px; padding: 10px 14px; font-size: 12px; font-weight: 700; color: #0b203a; margin-bottom: 14px; }
+        .receipt-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #edf0f4; font-size: 12px; }
+        .receipt-row:last-child { border-bottom: none; }
+        .txn-modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(11, 32, 58, 0.55); z-index: 2000; align-items: center; justify-content: center; padding: 16px; }
+        .txn-modal-backdrop.show { display: flex; }
+        .txn-modal { background: #fff; border-radius: 12px; padding: 24px; max-width: 420px; width: 100%; box-shadow: 0 12px 32px rgba(0,0,0,0.18); }
+        .txn-modal h4 { margin-bottom: 10px; font-size: 17px; }
+        .txn-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+        .btn-primary-custom:disabled { opacity: 0.5; cursor: not-allowed; }
+        .is-loading { position: relative; color: transparent !important; }
+        .is-loading::after { content: ""; position: absolute; width: 16px; height: 16px; top: 50%; left: 50%; margin: -8px 0 0 -8px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .txn-toast-container { position: fixed; top: 20px; right: 20px; z-index: 3000; display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+        .txn-toast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 8px; color: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,0.15); transition: opacity 0.25s; }
+        .txn-toast-success { background: #16895f; }
+        .txn-toast-error { background: #d54c54; }
+        .txn-toast-info { background: #0b203a; }
+        .txn-toast-hide { opacity: 0; }
+        .txn-toast-close { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; line-height: 1; }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">&#9917;</div>
+            <div>
+                <h5>SecureBank</h5>
+                <small>Error Management</small>
+            </div>
+        </div>
+        <nav class="sidebar-menu">
+            <div class="menu-title">MAIN</div>
+            <a class="menu-link" href="Main-Dashboard.html">Dashboard</a>
+            <a class="menu-link" href="account.html">Accounts</a>
+            <div class="menu-title">TRANSACTIONS</div>
+            <a class="menu-link active" href="deposit.html">Deposit</a>
+            <a class="menu-link" href="withdraw.html">Withdraw</a>
+        </nav>
+    </aside>
+
+    <div class="main-content">
+        <header class="topbar">
+            <div class="breadcrumb-text">SecureBank / <strong>Deposit</strong></div>
+        </header>
+
+        <main class="page-content">
+            <div class="page-heading">
+                <div>
+                    <h1>Deposit Funds</h1>
+                    <p>Add money securely to an active customer account.</p>
+                </div>
+            </div>
+
+            <div class="txn-grid">
+                <section class="content-card">
+                    <div class="card-heading">Deposit Details</div>
+                    <div class="card-subtitle">Select an account and enter a positive amount.</div>
+
+                    <div id="accountBalanceInfo" class="balance-pill">Current Balance: LKR 0.00</div>
+
+                    <form id="depositForm" novalidate>
+                        <div style="margin-bottom: 16px;">
+                            <label class="form-label" for="accountSelect">Select Account</label>
+                            <select id="accountSelect" class="form-select" required>
+                                <option value="">Loading accounts...</option>
+                            </select>
+                        </div>
+
+                        <div style="margin-bottom: 16px;">
+                            <label class="form-label" for="amountInput">Amount (LKR)</label>
+                            <input type="number" id="amountInput" class="form-control" step="0.01" min="0.01" placeholder="0.00" required />
+                            <div class="quick-chips">
+                                <button type="button" class="quick-chip" data-amount="1000">+ LKR 1,000</button>
+                                <button type="button" class="quick-chip" data-amount="5000">+ LKR 5,000</button>
+                                <button type="button" class="quick-chip" data-amount="10000">+ LKR 10,000</button>
+                            </div>
+                            <div id="amountFeedback" class="feedback-text feedback-neutral">Enter an amount greater than 0.</div>
+                        </div>
+
+                        <div>
+                            <label class="form-label" for="txnIdInput">Transaction ID (Optional)</label>
+                            <input type="text" id="txnIdInput" class="form-control" placeholder="e.g. TXN-2026-00001 (auto-generated if blank)" />
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="reset" class="btn-secondary-custom" onclick="setTimeout(() => document.getElementById('amountInput').dispatchEvent(new Event('input')), 0)">Clear</button>
+                            <button type="submit" id="openConfirmBtn" class="btn-primary-custom" disabled>Confirm Deposit</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section id="receiptCard" class="content-card" style="display: none;">
+                    <div class="card-heading">Transaction Receipt</div>
+                    <div class="card-subtitle">Latest confirmed deposit details</div>
+                    <div id="receiptBody"></div>
+                </section>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <span>Banking Transaction Error Management System</span>
+            <span>Member 2 — Deposit Module</span>
+        </footer>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div id="confirmModal" class="txn-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <div class="txn-modal">
+            <h4 id="confirmModalTitle">Confirm Deposit</h4>
+            <p id="confirmModalSummary" style="font-size: 12px; color: #233a54;"></p>
+            <div class="txn-modal-actions">
+                <button type="button" id="cancelModalBtn" class="btn-secondary-custom">Cancel</button>
+                <button type="button" id="confirmSubmitBtn" class="btn-primary-custom">Proceed</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/transaction-utils.js"></script>
+    <script src="js/deposit.js"></script>
+</body>
+</html>
