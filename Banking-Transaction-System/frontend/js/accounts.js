@@ -1,1170 +1,709 @@
-"use strict";
-
-/* API CONFIGURATION */
+// ==================================
+// CONFIG
+// ==================================
 
 const CREATE_ACCOUNT_API = "../backend/accounts/create_account.php";
 const GENERATE_NUMBER_API = "../backend/accounts/generate_account_number.php";
 const GET_ACCOUNTS_API = "../backend/accounts/get_accounts.php";
+const GET_ACCOUNT_API = "../backend/accounts/get_account.php";
+const CREATE_CUSTOMER_LOGIN_API = "../backend/accounts/create_customer_login.php";
 const ACCOUNTS_LOGOUT_API = "../backend/admin/admin_logout.php";
-
 const ACCOUNTS_LOGIN_PAGE = "admin-login.html";
 
+let allAccounts = [];
 
-/*  DOM ELEMENTS */
+
+// ==================================
+// ELEMENTS
+// ==================================
 
 const accountForm = document.getElementById("accountForm");
-
 const customerNameInput = document.getElementById("customerName");
 const emailInput = document.getElementById("email");
 const phoneInput = document.getElementById("phone");
 const nicInput = document.getElementById("nic");
 const addressInput = document.getElementById("address");
-
 const accountNumberInput = document.getElementById("accountNumber");
+const loginPasswordInput = document.getElementById("loginPassword");
+const generateLoginPasswordButton = document.getElementById("generateLoginPassword");
 const accountTypeInput = document.getElementById("accountType");
 const initialDepositInput = document.getElementById("initialDeposit");
 const openingDateInput = document.getElementById("openingDate");
-
 const generateButton = document.getElementById("generateAccountNumber");
-
-const accountsTableBody = document.getElementById("accountsTableBody");
-
-const totalAccountsElement = document.getElementById("totalAccounts");
-const activeAccountsElement = document.getElementById("activeAccounts");
-const totalBalanceElement = document.getElementById("totalBalance");
-
-const searchAccountsInput = document.getElementById("searchAccounts");
-const topSearchInput = document.getElementById("topSearch");
-
-const logoutLink = document.getElementById("logoutLink");
-
-const successCard = document.getElementById("accountSuccessCard");
+const searchInput = document.getElementById("searchAccounts");
+const tableBody = document.getElementById("accountsTableBody");
+const submitButton = accountForm.querySelector("button[type='submit']");
 
 
-/*FORM MESSAGE */
-
-let formMessage = document.getElementById("formMessage");
-
-if (!formMessage && accountForm) {
-
-    formMessage = document.createElement("div");
-    formMessage.id = "formMessage";
-    formMessage.style.display = "none";
-
-    accountForm.parentNode.insertBefore(
-        formMessage,
-        accountForm
-    );
-}
-
-function showFormMessage(type, message) {
-
-    if (!formMessage) return;
-
-    formMessage.className = `alert alert-${type} mt-3`;
-    formMessage.textContent = message;
-    formMessage.style.display = "block";
-
-    formMessage.scrollIntoView({
-        behavior: "smooth",
-        block: "center"
-    });
-}
-
-function hideFormMessage() {
-
-    if (!formMessage) return;
-
-    formMessage.style.display = "none";
-    formMessage.textContent = "";
-}
-
-
-/* HELPER FUNCTIONS */
-
-function escapeHtml(value) {
-
-    return String(value ?? "").replace(/[&<>"']/g, function (char) {
-
-        const entities = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
-        };
-
-        return entities[char];
-    });
-}
-
+// ==================================
+// HELPERS
+// ==================================
 
 function formatMoney(value) {
+    const number = Number(value);
 
-    const amount = Number(value || 0);
+    if (Number.isNaN(number)) {
+        return "--";
+    }
 
-    return amount.toLocaleString("en-US", {
+    return number.toLocaleString("en-LK", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     });
 }
 
-
-/* DATE FUNCTIONS */
-
-function isValidDate(dateString) {
-
-    if (!dateString) {
-        console.log("Opening date is empty.");
-        return false;
-    }
-
-    // Required format: YYYY-MM-DD
-    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
-    if (!datePattern.test(dateString)) {
-        console.log("Invalid date format:", dateString);
-        return false;
-    }
-
-    const parts = dateString.split("-");
-
-    const year = Number(parts[0]);
-    const month = Number(parts[1]);
-    const day = Number(parts[2]);
-
-    const date = new Date(year, month - 1, day);
-
-    const valid =
-        date.getFullYear() === year &&
-        date.getMonth() === month - 1 &&
-        date.getDate() === day;
-
-    console.log("Opening date:", dateString);
-    console.log("Date valid:", valid);
-
-    return valid;
+function escapeHtml(value) {
+    const div = document.createElement("div");
+    div.textContent = value ?? "";
+    return div.innerHTML;
 }
 
+function setText(id, value) {
+    const element = document.getElementById(id);
 
-function getTodayDate() {
-
-    const today = new Date();
-
-    const year = today.getFullYear();
-
-    const month = String(
-        today.getMonth() + 1
-    ).padStart(2, "0");
-
-    const day = String(
-        today.getDate()
-    ).padStart(2, "0");
-
-    return `${year}-${month}-${day}`;
-}
-
-
-function setOpeningDate() {
-
-    if (!openingDateInput) return;
-
-    if (!openingDateInput.value) {
-        openingDateInput.value = getTodayDate();
+    if (element) {
+        element.textContent = value;
     }
-
-    // Prevent future dates in the date picker
-    openingDateInput.max = getTodayDate();
-
-    console.log(
-        "Current opening date:",
-        openingDateInput.value
-    );
 }
 
+// Today's date in local time (YYYY-MM-DD)
+function getToday() {
+    const now = new Date();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
 
-/* API REQUEST HELPER */
+    return `${now.getFullYear()}-${month}-${day}`;
+}
 
 async function requestJson(url, options = {}) {
-
     const response = await fetch(url, {
-
         credentials: "same-origin",
-        cache: "no-store",
-
-        ...options,
-
-        headers: {
-            ...(options.headers || {})
-        }
+        ...options
     });
 
-    let result;
+    let result = {};
 
     try {
-
         result = await response.json();
-
     } catch (error) {
-
-        throw new Error("Invalid server response.");
+        result = { success: false, message: "Invalid server response." };
     }
 
+    // Not logged in or session expired
     if (response.status === 401) {
-
-        window.location.href = ACCOUNTS_LOGIN_PAGE;
-
+        window.location.replace(ACCOUNTS_LOGIN_PAGE);
         return null;
     }
 
-    return {
-        ...result,
-        httpStatus: response.status
-    };
+    result.httpStatus = response.status;
+
+    return result;
 }
 
 
-/* ACCOUNT NUMBER GENERATION */
+// ==================================
+// FORM MESSAGE
+// ==================================
+
+const formMessage = document.createElement("div");
+formMessage.className = "alert d-none mt-3";
+formMessage.setAttribute("role", "alert");
+accountForm.parentNode.insertBefore(formMessage, accountForm);
+
+function showFormMessage(type, text) {
+    formMessage.className = `alert alert-${type} mt-3`;
+    formMessage.textContent = text;
+    formMessage.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function hideFormMessage() {
+    formMessage.className = "alert d-none mt-3";
+    formMessage.textContent = "";
+}
+
+
+// ==================================
+// ACCOUNT NUMBER GENERATION
+// ==================================
 
 async function fetchAccountNumber() {
-
     try {
+        const result = await requestJson(GENERATE_NUMBER_API);
 
-        const result = await requestJson(
-            GENERATE_NUMBER_API,
-            {
-                method: "GET"
-            }
-        );
-
-        if (!result) return null;
-
-        if (!result.success) {
-
-            showFormMessage(
-                "danger",
-                result.message || "Unable to generate account number."
-            );
-
-            return null;
+        if (result && result.success) {
+            return result.account_number;
         }
-
-        const accountNumber =
-            result.account_number ||
-            result.accountNumber ||
-            result.account?.account_number;
-
-        if (!accountNumber) {
-
-            showFormMessage(
-                "danger",
-                "Account number was not returned by the server."
-            );
-
-            return null;
-        }
-
-        return String(accountNumber);
 
     } catch (error) {
-
-        console.error("Account Number Error:", error);
-
-        showFormMessage(
-            "danger",
-            "Unable to connect to the server to generate an account number."
-        );
-
-        return null;
+        console.error("Generate Account Number Error:", error);
     }
-}
 
+    return null;
+}
 
 async function generateAccountNumber() {
-
-    if (!generateButton || !accountNumberInput) return;
-
     generateButton.disabled = true;
 
-    const originalContent = generateButton.innerHTML;
+    const number = await fetchAccountNumber();
 
-    generateButton.innerHTML =
-        '<span class="spinner-border spinner-border-sm me-1"></span> Generating';
-
-    try {
-
-        const number = await fetchAccountNumber();
-
-        if (number) {
-            accountNumberInput.value = number;
-        }
-
-    } finally {
-
-        generateButton.disabled = false;
-
-        generateButton.innerHTML = originalContent;
+    if (number) {
+        accountNumberInput.value = number;
+    } else {
+        showFormMessage("danger", "Unable to generate account number. Please try again.");
     }
+
+    generateButton.disabled = false;
 }
 
 
-/* FORM VALIDATION */
+// ==================================
+// CUSTOMER LOGIN PASSWORD GENERATION
+// (client-side: no uniqueness check needed, unlike account numbers)
+// ==================================
+
+function generateLoginPassword() {
+    // Avoid look-alike characters (I/l/1, O/0)
+    const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    const lower = "abcdefghjkmnpqrstuvwxyz";
+    const digits = "23456789";
+    const symbols = "!@#%*";
+    const all = upper + lower + digits + symbols;
+
+    function randomChar(charset) {
+        const bytes = new Uint32Array(1);
+        crypto.getRandomValues(bytes);
+        return charset[bytes[0] % charset.length];
+    }
+
+    let password =
+        randomChar(upper) +
+        randomChar(lower) +
+        randomChar(digits) +
+        randomChar(symbols);
+
+    for (let i = 0; i < 6; i++) {
+        password += randomChar(all);
+    }
+
+    // Shuffle so the fixed positions above aren't predictable
+    password = password
+        .split("")
+        .sort(() => crypto.getRandomValues(new Uint32Array(1))[0] - 2147483648)
+        .join("");
+
+    loginPasswordInput.value = password;
+}
+
+
+// ==================================
+// FORM VALIDATION (matches create_account.php)
+// ==================================
 
 function validateForm() {
-
-    const customerName = customerNameInput.value.trim();
-
+    const name = customerNameInput.value.trim();
     const email = emailInput.value.trim();
-
     const phone = phoneInput.value.trim();
-
     const nic = nicInput.value.trim().toUpperCase();
-
-    const address = addressInput.value.trim();
-
-    const accountNumber = accountNumberInput.value.trim();
-
-    const accountType = accountTypeInput.value;
-
-    const depositValue = initialDepositInput.value.trim();
-
+    const deposit = initialDepositInput.value.trim();
     const openingDate = openingDateInput.value;
 
-
-    // CUSTOMER NAME
-
-    if (
-        customerName.length < 3 ||
-        customerName.length > 100
-    ) {
-        return "Customer name must contain 3 to 100 characters.";
+    if (name.length < 3 || name.length > 100) {
+        return "Customer name must be 3-100 characters.";
     }
 
-    if (!/^[\p{L}\s.'-]+$/u.test(customerName)) {
-        return "Customer name contains invalid characters.";
+    if (!/^[\p{L}\s.'-]+$/u.test(name)) {
+        return "Please enter a valid customer name.";
     }
 
-
-    // EMAIL
-
-    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    if (!email || !emailPattern.test(email)) {
+    if (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return "Please enter a valid email address.";
     }
 
-    if (email.length > 150) {
-        return "Email address is too long.";
+    if (phone === "") {
+        return "Please enter contact number.";
     }
 
-
-    // PHONE
-
-    const phoneDigits = phone.replace(/\D/g, "");
-
-    if (
-        phoneDigits.length < 7 ||
-        phoneDigits.length > 15
-    ) {
+    if (!/^[0-9+\-\s()]{7,20}$/.test(phone)) {
         return "Please enter a valid contact number.";
     }
 
-
-    // NIC
-
-
-    const nicPattern = /^(?:\d{9}[VvXx]|\d{12})$/;
-
-    if (!nicPattern.test(nic)) {
-        return "Please enter a valid NIC number.";
+    if (nic === "") {
+        return "Please enter NIC number.";
     }
 
-
-    // ADDRESS
-
-
-    if (!address || address.length > 300) {
-        return "Please enter a valid residential address.";
+    if (!/^(?:[0-9]{9}[VX]|[0-9]{12})$/.test(nic)) {
+        return "Please enter a valid NIC number (9 digits + V/X, or 12 digits).";
     }
 
-
-    // ACCOUNT NUMBER
-
-    if (!/^\d{4,16}$/.test(accountNumber)) {
-        return "Please generate a valid account number.";
+    if (addressInput.value.trim() === "") {
+        return "Please enter residential address.";
     }
 
-
-    // ACCOUNT TYPE
-
-
-    if (!["Savings", "Current"].includes(accountType)) {
+    if (accountTypeInput.value !== "Savings" && accountTypeInput.value !== "Current") {
         return "Please select a valid account type.";
     }
 
+    if (!/^\d+(\.\d{1,2})?$/.test(deposit)) {
+        return "Please enter a valid initial deposit (maximum 2 decimal places).";
+    }
 
-    // INITIAL DEPOSIT
+    if (Number(deposit) <= 0) {
+        return "Initial deposit must be greater than zero.";
+    }
 
+    if (openingDate === "") {
+        return "Please select the opening date.";
+    }
+
+    if (openingDate > getToday()) {
+        return "Opening date cannot be in the future.";
+    }
+
+    const loginPassword = loginPasswordInput.value.trim();
+
+    if (loginPassword.length < 8) {
+        return "Customer login password must be at least 8 characters.";
+    }
 
     if (
-        depositValue === "" ||
-        !/^\d+(\.\d{1,2})?$/.test(depositValue)
+        !/[A-Z]/.test(loginPassword) ||
+        !/[a-z]/.test(loginPassword) ||
+        !/[0-9]/.test(loginPassword)
     ) {
-        return "Please enter a valid initial deposit amount.";
-    }
-
-    const deposit = Number(depositValue);
-
-    if (!Number.isFinite(deposit) || deposit < 0) {
-        return "Initial deposit cannot be negative.";
-    }
-
-    if (deposit > 9999999999.99) {
-        return "Initial deposit amount is too large.";
-    }
-
-
-    // OPENING DATE
-  
-    if (!openingDate) {
-        return "Please select an account opening date.";
-    }
-
-    if (!isValidDate(openingDate)) {
-        return "Please select a valid account opening date.";
-    }
-
-    if (openingDate > getTodayDate()) {
-        return "Opening date cannot be in the future.";
+        return "Login password must include an uppercase letter, a lowercase letter and a digit.";
     }
 
     return null;
 }
 
 
-/* CREATE ACCOUNT API */
+// ==================================
+// CREATE ACCOUNT
+// ==================================
 
-async function postAccount(payload) {
-
-    return await requestJson(
-        CREATE_ACCOUNT_API,
-        {
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify(payload)
-        }
-    );
-}
-
-
-/*  DISPLAY SUCCESS CARD*/
-
-function displayAccountSuccess(account, customerLogin) {
-
-    if (!successCard) {
-        throw new Error("Account success card was not found in HTML.");
-    }
-
-    document.getElementById("successCustomerName").textContent =
-        account.customer_name || "-";
-
-    document.getElementById("successAccountNumber").textContent =
-        account.account_number || "-";
-
-    document.getElementById("successAccountType").textContent =
-        account.account_type || "-";
-
-    document.getElementById("successBalance").textContent =
-        "LKR " + formatMoney(account.balance);
-
-    document.getElementById("successLoginEmail").value =
-        customerLogin.email || "";
-
-    document.getElementById("successTemporaryPassword").value =
-        customerLogin.temporary_password || "";
-
-
-    successCard.style.display = "block";
-
-    // COPY PASSWORD
-
-    const copyPasswordButton =
-        document.getElementById("copyPasswordButton");
-
-    if (copyPasswordButton) {
-
-        copyPasswordButton.innerHTML =
-            '<i class="bi bi-clipboard me-1"></i> Copy Password';
-
-        copyPasswordButton.onclick = async function () {
-
-            try {
-
-                await navigator.clipboard.writeText(
-                    customerLogin.temporary_password
-                );
-
-                this.innerHTML =
-                    '<i class="bi bi-check-lg me-1"></i> Copied';
-
-            } catch (error) {
-
-                alert(
-                    "Unable to copy password. Please copy it manually."
-                );
-            }
-        };
-    }
-
-
-   // COPY LOGIN DETAILS
-
-    const copyLoginDetailsButton =
-        document.getElementById("copyLoginDetailsButton");
-
-    if (copyLoginDetailsButton) {
-
-        copyLoginDetailsButton.innerHTML =
-            '<i class="bi bi-clipboard-check me-1"></i> Copy Login Details';
-
-        copyLoginDetailsButton.onclick = async function () {
-
-            const credentials =
-                `Customer Name: ${account.customer_name}\n` +
-                `Account Number: ${account.account_number}\n` +
-                `Account Type: ${account.account_type}\n` +
-                `Login Email: ${customerLogin.email}\n` +
-                `Temporary Password: ${customerLogin.temporary_password}`;
-
-            try {
-
-                await navigator.clipboard.writeText(credentials);
-
-                this.innerHTML =
-                    '<i class="bi bi-check-lg me-1"></i> Copied Successfully';
-
-            } catch (error) {
-
-                alert(
-                    "Unable to copy login details. Please copy them manually."
-                );
-            }
-        };
-    }
-
-
-    successCard.scrollIntoView({
-        behavior: "smooth",
-        block: "center"
+function postAccount(payload) {
+    return requestJson(CREATE_ACCOUNT_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
     });
 }
 
-
-/* HANDLE ACCOUNT FORM SUBMISSION */
-
 async function handleSubmit(event) {
-
     event.preventDefault();
-
     hideFormMessage();
 
-    if (successCard) {
-        successCard.style.display = "none";
-    }
-
-
-    // Validate form
     const error = validateForm();
 
     if (error) {
-
         showFormMessage("danger", error);
-
         return;
     }
 
+    if (accountNumberInput.value.trim() === "") {
+        await generateAccountNumber();
+    }
 
-    // Prepare payload
     const payload = {
-
         customer_name: customerNameInput.value.trim(),
-
         account_number: accountNumberInput.value.trim(),
-
         email: emailInput.value.trim(),
-
         phone: phoneInput.value.trim(),
-
         nic: nicInput.value.trim().toUpperCase(),
-
         address: addressInput.value.trim(),
-
         account_type: accountTypeInput.value,
-
         opening_date: openingDateInput.value,
-
-        initial_deposit: initialDepositInput.value.trim()
+        initial_deposit: initialDepositInput.value.trim(),
+        login_email: emailInput.value.trim(),
+        login_password: loginPasswordInput.value.trim()
     };
-
-
-    console.log("Account creation payload:", payload);
-
-
-    const submitButton = accountForm.querySelector(
-        'button[type="submit"]'
-    );
-
-    const originalButtonContent = submitButton.innerHTML;
 
     submitButton.disabled = true;
 
-    submitButton.innerHTML =
-        '<span class="spinner-border spinner-border-sm me-2"></span> Creating Account...';
-
-
     try {
-
         let result = await postAccount(payload);
 
-        if (!result) return;
+        if (result === null) {
+            return; // redirected to login
+        }
 
-
-        // RETRY IF ACCOUNT NUMBER ALREADY EXISTS
-
+        // Account number already used: get a new one and try once more
         if (
             !result.success &&
             result.httpStatus === 409 &&
             /account number/i.test(result.message || "")
         ) {
-
             const newNumber = await fetchAccountNumber();
 
-            if (!newNumber) return;
+            if (newNumber) {
+                payload.account_number = newNumber;
+                accountNumberInput.value = newNumber;
+                result = await postAccount(payload);
 
-            payload.account_number = newNumber;
-
-            accountNumberInput.value = newNumber;
-
-            result = await postAccount(payload);
-
-            if (!result) return;
+                if (result === null) {
+                    return;
+                }
+            }
         }
-
-
-        // HANDLE SERVER ERROR
 
         if (!result.success) {
-
-            showFormMessage(
-                "danger",
-                result.message || "Unable to create account."
-            );
-
+            showFormMessage("danger", result.message || "Unable to create account.");
             return;
         }
-
-
-        // CHECK SERVER RESPONSE
-
-        const account = result.account;
-
-        const customerLogin = result.customer_login;
-
-        if (
-            !account ||
-            !customerLogin ||
-            !customerLogin.temporary_password
-        ) {
-
-            showFormMessage(
-                "warning",
-                "Server response is incomplete. Check the database before trying again."
-            );
-
-            return;
-        }
-
-        // DISPLAY SUCCESS CARD
-
-        displayAccountSuccess(
-            account,
-            customerLogin
-        );
-
-
-        // RESET FORM
-
-        accountForm.reset();
-
-        setOpeningDate();
-
-
-        // GENERATE NEXT ACCOUNT NUMBER
-
-        await generateAccountNumber();
-
-
-        // REFRESH ACCOUNT TABLE
-
-        await loadAccounts();
-
-    } catch (error) {
-
-        console.error("Create Account Error:", error);
 
         showFormMessage(
-            "danger",
-            "Cannot connect to the server. Please check your connection and try again."
+            "success",
+            `Account ${result.account.account_number} created for ${result.account.customer_name}. ` +
+            `Give the customer their login email (${payload.login_email}) and the password you just set — ` +
+            `it will not be shown again. They must change it on first login.`
         );
+
+        resetForm();
+        await loadAccounts();
+
+    } catch (err) {
+        console.error("Create Account Error:", err);
+        showFormMessage("danger", "Cannot connect to the server. Please try again.");
 
     } finally {
-
         submitButton.disabled = false;
-
-        submitButton.innerHTML = originalButtonContent;
     }
 }
 
-
-/* LOAD ALL ACCOUNTS */
-
-let allAccounts = [];
-
-async function loadAccounts() {
-
-    try {
-
-        const result = await requestJson(
-            GET_ACCOUNTS_API,
-            {
-                method: "GET"
-            }
-        );
-
-        if (!result) return;
-
-        if (!result.success) {
-
-            if (accountsTableBody) {
-
-                accountsTableBody.innerHTML = `
-                    <tr>
-                        <td colspan="7" class="text-center text-danger py-4">
-                            ${escapeHtml(
-                                result.message || "Unable to load accounts."
-                            )}
-                        </td>
-                    </tr>
-                `;
-            }
-
-            return;
-        }
-
-
-        allAccounts = Array.isArray(result.accounts)
-            ? result.accounts
-            : Array.isArray(result.data)
-                ? result.data
-                : [];
-
-
-        updateAccountSummary(allAccounts);
-
-        renderAccounts(allAccounts);
-
-    } catch (error) {
-
-        console.error("Load Accounts Error:", error);
-
-        if (accountsTableBody) {
-
-            accountsTableBody.innerHTML = `
-                <tr>
-                    <td colspan="7" class="text-center text-danger py-4">
-                        Unable to connect to the server.
-                    </td>
-                </tr>
-            `;
-        }
-    }
+function resetForm() {
+    accountForm.reset();
+    openingDateInput.value = getToday();
+    accountNumberInput.value = "";
+    generateAccountNumber();
+    generateLoginPassword();
 }
 
 
-/* UPDATE SUMMARY CARDS */
+// ==================================
+// ACCOUNTS TABLE
+// ==================================
 
-function updateAccountSummary(accounts) {
-
-    const total = accounts.length;
-
-    const active = accounts.filter(account =>
-        String(account.status || "").toUpperCase() === "ACTIVE"
-    ).length;
-
-    const totalBalance = accounts.reduce((sum, account) => {
-
-        return sum + Number(account.balance || 0);
-
-    }, 0);
-
-
-    if (totalAccountsElement) {
-        totalAccountsElement.textContent = total;
-    }
-
-    if (activeAccountsElement) {
-        activeAccountsElement.textContent = active;
-    }
-
-    if (totalBalanceElement) {
-        totalBalanceElement.textContent = formatMoney(totalBalance);
-    }
+function renderSummary(result) {
+    setText("totalAccounts", Number(result.total_accounts).toLocaleString());
+    setText("activeAccounts", Number(result.active_accounts).toLocaleString());
+    setText("totalBalance", formatMoney(result.total_balance));
 }
 
+function accountStatusBadge(status) {
+    const text = String(status || "ACTIVE").toUpperCase();
 
-/* RENDER ACCOUNT TABLE */
+    let css = "status-completed";
+
+    if (text === "INACTIVE") {
+        css = "status-rollback";
+    } else if (text === "CLOSED") {
+        css = "bg-secondary text-white";
+    }
+
+    const label = text.charAt(0) + text.slice(1).toLowerCase();
+
+    return `<span class="status ${css}">${escapeHtml(label)}</span>`;
+}
 
 function renderAccounts(accounts) {
-
-    if (!accountsTableBody) return;
-
-    if (!accounts.length) {
-
-        accountsTableBody.innerHTML = `
+    if (!Array.isArray(accounts) || accounts.length === 0) {
+        tableBody.innerHTML = `
             <tr>
-                <td colspan="7" class="empty-row text-center py-4">
+                <td colspan="7" class="empty-row">
                     <i class="bi bi-inbox fs-4 d-block mb-2"></i>
-                    No customer accounts available yet.
+                    No customer accounts found.
                 </td>
-            </tr>
-        `;
-
+            </tr>`;
         return;
     }
 
-
-    accountsTableBody.innerHTML = accounts.map(account => {
-
-        const accountNumber = escapeHtml(account.account_number);
-
-        const customerName = escapeHtml(account.customer_name);
-
-        const email = escapeHtml(account.email);
-
-        const phone = escapeHtml(account.phone);
-
-        const accountType = escapeHtml(account.account_type);
-
-        const openingDate = escapeHtml(account.opening_date);
-
-        const balance = formatMoney(account.balance);
-
-
-        const status = String(
-            account.status || "ACTIVE"
-        ).toUpperCase();
-
-
-        let statusClass = "bg-success";
-
-        if (status === "INACTIVE") {
-            statusClass = "bg-warning text-dark";
-        } else if (status === "CLOSED") {
-            statusClass = "bg-secondary";
-        }
-
-
+    tableBody.innerHTML = accounts.map(function (a) {
         return `
             <tr>
-
-                <td class="fw-semibold">
-                    ${accountNumber}
-                </td>
-
+                <td><strong>${escapeHtml(a.account_number)}</strong></td>
                 <td>
-                    <div class="fw-semibold">${customerName}</div>
-                    <small class="text-secondary">${email}</small>
-                    <br>
-                    <small class="text-secondary">${phone}</small>
+                    ${escapeHtml(a.customer_name)}<br>
+                    <small class="text-secondary">${escapeHtml(a.email || a.phone || "")}</small>
                 </td>
-
-                <td>${accountType}</td>
-
-                <td>${openingDate}</td>
-
-                <td class="fw-semibold">
-                    LKR ${balance}
-                </td>
-
-                <td>
-                    <span class="badge ${statusClass}">
-                        ${escapeHtml(status)}
-                    </span>
-                </td>
-
+                <td>${escapeHtml(a.account_type)}</td>
+                <td>${escapeHtml(a.opening_date)}</td>
+                <td>LKR ${formatMoney(a.balance)}</td>
+                <td>${accountStatusBadge(a.status)}</td>
                 <td>
                     <button
                         type="button"
-                        class="btn btn-sm btn-outline-primary view-account-btn"
-                        data-account-number="${accountNumber}"
-                        title="View account details"
+                        class="action-btn view-account" title="View details"
+                        data-account="${escapeHtml(a.account_number)}"
                     >
                         <i class="bi bi-eye"></i>
                     </button>
                 </td>
-
-            </tr>
-        `;
-
+            </tr>`;
     }).join("");
 }
 
+function filterAccounts() {
+    const term = searchInput.value.trim().toLowerCase();
 
-/* ACCOUNT SEARCH */
-
-function searchAccounts(searchValue) {
-
-    const keyword = String(searchValue || "")
-        .trim()
-        .toLowerCase();
-
-    if (!keyword) {
-
+    if (term === "") {
         renderAccounts(allAccounts);
-
         return;
     }
 
-
-    const filteredAccounts = allAccounts.filter(account => {
-
-        const name = String(
-            account.customer_name || ""
-        ).toLowerCase();
-
-        const number = String(
-            account.account_number || ""
-        ).toLowerCase();
-
-        const email = String(
-            account.email || ""
-        ).toLowerCase();
-
-        const nic = String(
-            account.nic || ""
-        ).toLowerCase();
-
-
+    renderAccounts(allAccounts.filter(function (a) {
         return (
-            name.includes(keyword) ||
-            number.includes(keyword) ||
-            email.includes(keyword) ||
-            nic.includes(keyword)
+            String(a.customer_name).toLowerCase().includes(term) ||
+            String(a.account_number).includes(term)
         );
-    });
-
-
-    renderAccounts(filteredAccounts);
+    }));
 }
 
-
-/* VIEW ACCOUNT DETAILS */
-
-function viewAccountDetails(accountNumber) {
-
-    const account = allAccounts.find(item =>
-        String(item.account_number) === String(accountNumber)
-    );
-
-    if (!account) return;
-
-
-    const details = [
-
-        `Customer Name: ${account.customer_name || "-"}`,
-
-        `Account Number: ${account.account_number || "-"}`,
-
-        `Email: ${account.email || "-"}`,
-
-        `Phone: ${account.phone || "-"}`,
-
-        `NIC: ${account.nic || "-"}`,
-
-        `Address: ${account.address || "-"}`,
-
-        `Account Type: ${account.account_type || "-"}`,
-
-        `Opening Date: ${account.opening_date || "-"}`,
-
-        `Balance: LKR ${formatMoney(account.balance)}`,
-
-        `Status: ${account.status || "-"}`
-
-    ].join("\n");
-
-
-    alert(details);
-}
-
-
-/* LOGOUT */
-
-async function handleLogout(event) {
-
-    event.preventDefault();
-
-    const confirmed = confirm(
-        "Are you sure you want to logout?"
-    );
-
-    if (!confirmed) return;
-
-
+async function loadAccounts() {
     try {
+        const result = await requestJson(GET_ACCOUNTS_API);
 
-        const result = await requestJson(
-            ACCOUNTS_LOGOUT_API,
-            {
-                method: "POST"
-            }
-        );
-
-
-        if (result && result.success) {
-
-            window.location.href = ACCOUNTS_LOGIN_PAGE;
-
+        if (result === null) {
             return;
         }
 
+        if (!result.success) {
+            tableBody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="empty-row text-danger">
+                        ${escapeHtml(result.message || "Unable to load accounts.")}
+                    </td>
+                </tr>`;
+            return;
+        }
 
-        alert(
-            result?.message || "Unable to logout. Please try again."
-        );
+        allAccounts = result.accounts;
+        renderSummary(result);
+        filterAccounts();
 
     } catch (error) {
+        console.error("Load Accounts Error:", error);
 
-        console.error("Logout Error:", error);
-
-        alert("Unable to connect to the server.");
+        tableBody.innerHTML = `
+            <tr>
+                <td colspan="7" class="empty-row text-danger">
+                    Cannot connect to the server.
+                </td>
+            </tr>`;
     }
 }
 
 
-/* EVENT LISTENERS */
+// ==================================
+// ACCOUNT DETAILS MODAL
+// ==================================
 
-// Account form
-if (accountForm) {
+const modalElement = document.createElement("div");
+modalElement.className = "modal fade";
+modalElement.id = "accountModal";
+modalElement.tabIndex = -1;
+modalElement.innerHTML = `
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Account Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="accountModalBody"></div>
+        </div>
+    </div>`;
+document.body.appendChild(modalElement);
 
-    accountForm.addEventListener(
-        "submit",
-        handleSubmit
-    );
+function detailRow(label, value) {
+    return `
+        <div class="d-flex justify-content-between border-bottom py-2">
+            <span class="text-secondary">${label}</span>
+            <strong class="text-end">${escapeHtml(value || "-")}</strong>
+        </div>`;
 }
 
+async function showAccountDetails(accountNumber) {
+    const body = document.getElementById("accountModalBody");
+    body.innerHTML = "Loading...";
 
-// Generate account number
-if (generateButton) {
+    const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
+    modal.show();
 
-    generateButton.addEventListener("click", function () {
+    try {
+        const result = await requestJson(
+            `${GET_ACCOUNT_API}?account_number=${encodeURIComponent(accountNumber)}`
+        );
 
-        hideFormMessage();
-
-        generateAccountNumber();
-    });
-}
-
-
-// Reset form
-if (accountForm) {
-
-    accountForm.addEventListener("reset", function () {
-
-        hideFormMessage();
-
-        if (successCard) {
-            successCard.style.display = "none";
+        if (result === null) {
+            return;
         }
 
-        setTimeout(function () {
-
-            setOpeningDate();
-
-            generateAccountNumber();
-
-        }, 0);
-    });
-}
-
-
-// Search field
-if (searchAccountsInput) {
-
-    searchAccountsInput.addEventListener("input", function () {
-
-        if (topSearchInput) {
-            topSearchInput.value = this.value;
+        if (!result.success) {
+            body.innerHTML = `<span class="text-danger">${escapeHtml(result.message)}</span>`;
+            return;
         }
 
-        searchAccounts(this.value);
-    });
-}
+        const a = result.account;
 
+        body.innerHTML =
+            detailRow("Account Number", a.account_number) +
+            detailRow("Customer Name", a.customer_name) +
+            detailRow("Account Type", a.account_type) +
+            detailRow("NIC", a.nic) +
+            detailRow("Email", a.email) +
+            detailRow("Phone", a.phone) +
+            detailRow("Address", a.address) +
+            detailRow("Opening Date", a.opening_date) +
+            detailRow("Status", a.status) +
+            detailRow("Current Balance", "LKR " + formatMoney(a.balance)) +
+            `
+            <div class="d-flex justify-content-between align-items-center border-top mt-2 pt-3">
+                <span class="text-secondary" style="font-size:11px;">
+                    Lost or forgotten customer login password?
+                </span>
+                <button
+                    type="button"
+                    class="btn-secondary-custom create-login-btn"
+                    data-account="${escapeHtml(a.account_number)}"
+                    data-email="${escapeHtml(a.email)}"
+                >
+                    <i class="bi bi-key me-1"></i>
+                    Reset Login Password
+                </button>
+            </div>
+            <div id="createLoginResult"></div>`;
 
-// Top search field
-if (topSearchInput) {
-
-    topSearchInput.addEventListener("input", function () {
-
-        if (searchAccountsInput) {
-            searchAccountsInput.value = this.value;
-        }
-
-        searchAccounts(this.value);
-    });
-}
-
-
-// View account button
-if (accountsTableBody) {
-
-    accountsTableBody.addEventListener("click", function (event) {
-
-        const button = event.target.closest(".view-account-btn");
-
-        if (!button) return;
-
-        viewAccountDetails(button.dataset.accountNumber);
-    });
-}
-
-
-// Logout
-if (logoutLink) {
-
-    logoutLink.addEventListener(
-        "click",
-        handleLogout
-    );
-}
-
-
-/* INITIAL PAGE LOAD */
-
-document.addEventListener("DOMContentLoaded", function () {
-
-    console.log("Account Management Page Loaded");
-
-    setOpeningDate();
-
-    if (accountNumberInput && !accountNumberInput.value) {
-        generateAccountNumber();
+    } catch (error) {
+        console.error("Account Details Error:", error);
+        body.innerHTML = `<span class="text-danger">Cannot connect to the server.</span>`;
     }
+}
 
-    loadAccounts();
+// Button lives inside dynamically-rendered modal content, so delegate
+document.getElementById("accountModalBody").addEventListener("click", function (event) {
+    const button = event.target.closest(".create-login-btn");
+
+    if (button) {
+        createCustomerLogin(button.dataset.account, button.dataset.email, button);
+    }
 });
+
+async function createCustomerLogin(accountNumber, defaultEmail, button) {
+    const resultBox = document.getElementById("createLoginResult");
+
+    const email = window.prompt(
+        "Login email for this customer (leave as-is to use the account's email on file):",
+        defaultEmail || ""
+    );
+
+    // User pressed Cancel
+    if (email === null) {
+        return;
+    }
+
+    button.disabled = true;
+
+    try {
+        const result = await requestJson(CREATE_CUSTOMER_LOGIN_API, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                account_number: accountNumber,
+                login_email: email.trim()
+            })
+        });
+
+        if (result === null) {
+            return; // redirected to login
+        }
+
+        if (!result.success) {
+            resultBox.innerHTML = `
+                <div class="alert alert-danger mt-3 mb-0" style="font-size:11px;">
+                    ${escapeHtml(result.message || "Unable to create customer login.")}
+                </div>`;
+            return;
+        }
+
+        resultBox.innerHTML = `
+            <div class="alert alert-success mt-3 mb-0" style="font-size:11px;">
+                <strong>Give these to the customer now — the password will not be shown again.</strong><br><br>
+                Login email: <strong>${escapeHtml(result.login_email)}</strong><br>
+                Temporary password: <strong style="letter-spacing:1px;">${escapeHtml(result.temporary_password)}</strong><br>
+                <span class="text-secondary">The customer must change this password on first login.</span>
+            </div>`;
+
+    } catch (error) {
+        console.error("Create Customer Login Error:", error);
+        resultBox.innerHTML = `
+            <div class="alert alert-danger mt-3 mb-0" style="font-size:11px;">
+                Cannot connect to the server.
+            </div>`;
+
+    } finally {
+        button.disabled = false;
+    }
+}
+
+tableBody.addEventListener("click", function (event) {
+    const button = event.target.closest(".view-account");
+
+    if (button) {
+        showAccountDetails(button.dataset.account);
+    }
+});
+
+
+// ==================================
+// LOGOUT
+// ==================================
+
+async function logout() {
+    try {
+        await fetch(ACCOUNTS_LOGOUT_API, {
+            method: "POST",
+            credentials: "same-origin"
+        });
+    } catch (error) {
+        console.error("Logout Error:", error);
+    }
+
+    window.location.replace(ACCOUNTS_LOGIN_PAGE);
+}
+
+
+// ==================================
+// EVENTS + START
+// ==================================
+
+accountForm.addEventListener("submit", handleSubmit);
+generateButton.addEventListener("click", generateAccountNumber);
+generateLoginPasswordButton.addEventListener("click", generateLoginPassword);
+searchInput.addEventListener("input", filterAccounts);
+
+// Reset button: the browser clears all fields, so refill date, number and password
+accountForm.addEventListener("reset", function () {
+    hideFormMessage();
+
+    setTimeout(function () {
+        openingDateInput.value = getToday();
+        accountNumberInput.value = "";
+        generateAccountNumber();
+        generateLoginPassword();
+    }, 0);
+});
+
+const logoutLink = document.getElementById("logoutLink");
+
+if (logoutLink) {
+    logoutLink.addEventListener("click", function (event) {
+        event.preventDefault();
+        logout();
+    });
+}
+
+openingDateInput.max = getToday();
+openingDateInput.value = getToday();
+
+generateAccountNumber();
+generateLoginPassword();
+loadAccounts();
