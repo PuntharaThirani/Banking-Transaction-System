@@ -1,6 +1,6 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -59,7 +59,7 @@
         .brand-icon {
             width: 40px;
             height: 40px;
-            background: rgba(255,255,255,0.15);
+            background: rgba(255, 255, 255, 0.15);
             display: flex;
             justify-content: center;
             align-items: center;
@@ -127,7 +127,7 @@
         }
 
         .sidebar-bottom a:hover {
-            background: rgba(255,255,255,0.12);
+            background: rgba(255, 255, 255, 0.12);
         }
 
         /* Main */
@@ -215,8 +215,8 @@
         .large-avatar {
             width: 75px;
             height: 75px;
-            background: rgba(255,255,255,0.18);
-            border: 2px solid rgba(255,255,255,0.3);
+            background: rgba(255, 255, 255, 0.18);
+            border: 2px solid rgba(255, 255, 255, 0.3);
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -237,7 +237,7 @@
 
         .account-badge {
             margin-left: auto;
-            background: rgba(255,255,255,0.16);
+            background: rgba(255, 255, 255, 0.16);
             padding: 8px 13px;
             border-radius: 20px;
             font-size: 11px;
@@ -679,6 +679,45 @@
 
     <!-- CUSTOMER PROFILE JS -->
     <script src="js/customer-profile.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", async () => {
+            const nameTop = document.getElementById("customerNameTop");
+            const profileContainer = document.querySelector(".profile");
+            if (!nameTop && !profileContainer) return;
+
+            let badgeEl = document.getElementById("customerAccountBadge");
+            if (!badgeEl && nameTop && nameTop.parentElement) {
+                badgeEl = document.createElement("div");
+                badgeEl.id = "customerAccountBadge";
+                badgeEl.className = "profile-role";
+                nameTop.insertAdjacentElement("afterend", badgeEl);
+            }
+
+            try {
+                const res = await fetch("../backend/customer/customer_dashboard.php", {
+                    credentials: "same-origin",
+                    headers: { "Accept": "application/json" }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!data.success || !data.customer) return;
+
+                const cust = data.customer;
+                if (nameTop && cust.customer_name) {
+                    nameTop.textContent = cust.customer_name;
+                }
+                if (badgeEl) {
+                    const parts = [cust.account_type, cust.account_number].filter(Boolean);
+                    if (parts.length > 0) {
+                        badgeEl.textContent = parts.join(" • ");
+                    }
+                }
+            } catch (e) {
+                console.error("Failed to sync top-right customer profile:", e);
+            }
+        });
+    </script>
 
 </body>
+
 </html>

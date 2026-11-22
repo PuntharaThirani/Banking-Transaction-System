@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fund Transfer | SecureBank</title>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <style>
+        :root { --primary: #1765b5; --dark: #142c50; --background: #f4f7fc; --text: #26364d; --muted: #7b8798; --border: #e7edf5; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Inter', sans-serif; background: var(--background); color: var(--text); }
+        .sidebar { width: 250px; height: 100vh; position: fixed; top: 0; left: 0; background: #102f63; color: #fff; padding: 27px 18px; z-index: 1000; transition: 0.3s; }
+        .brand { display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 800; padding: 0 10px; margin-bottom: 45px; }
+        .brand-icon { width: 40px; height: 40px; background: rgba(255,255,255,0.15); display: flex; justify-content: center; align-items: center; border-radius: 11px; font-size: 21px; }
+        .menu-label { color: #9db8dd; font-size: 10px; font-weight: 700; letter-spacing: 1.3px; padding: 0 12px; margin-bottom: 13px; }
+        .sidebar-menu { list-style: none; padding: 0; }
+        .sidebar-menu li { margin-bottom: 7px; }
+        .sidebar-menu a { display: flex; align-items: center; gap: 13px; padding: 13px 14px; color: #d2e0f4; font-size: 13px; font-weight: 500; text-decoration: none; border-radius: 9px; transition: 0.2s; }
+        .sidebar-menu a:hover, .sidebar-menu a.active { background: #1c65ae; color: #fff; }
+        .sidebar-menu a i { font-size: 17px; }
+        .sidebar-bottom { position: absolute; bottom: 25px; left: 18px; right: 18px; }
+        .sidebar-bottom a { display: flex; gap: 12px; align-items: center; padding: 13px; color: #d2e0f4; text-decoration: none; font-size: 13px; border-radius: 9px; }
+        .sidebar-bottom a:hover { background: rgba(255,255,255,0.12); }
+        .main-content { margin-left: 250px; min-height: 100vh; }
+        .topbar { height: 75px; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 35px; }
+        .topbar h5 { margin: 0; font-size: 16px; font-weight: 700; }
+        .profile { display: flex; align-items: center; gap: 12px; }
+        .profile-icon { width: 38px; height: 38px; background: #e8f1ff; color: var(--primary); display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 17px; }
+        .profile-name { font-size: 12px; font-weight: 700; }
+        .profile-role { color: var(--muted); font-size: 10px; margin-top: 3px; }
+        .page-content { padding: 35px; }
+        .content-card { background: #fff; border: 1px solid var(--border); border-radius: 13px; padding: 24px; margin-bottom: 25px; }
+        .txn-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 22px; align-items: start; }
+        @media (max-width: 950px) { .txn-grid { grid-template-columns: 1fr; } }
+        .balance-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; background: #f4f7fc; border: 1px solid var(--border); border-radius: 9px; padding: 11px 15px; font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 12px; }
+        .quick-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .quick-chip { border: 1px solid #cfe2fa; background: #eaf2ff; color: var(--primary); border-radius: 999px; padding: 5px 13px; font-size: 11px; font-weight: 700; cursor: pointer; }
+        .quick-chip:hover { background: #d8e8ff; }
+        .feedback-text { font-size: 11px; margin-top: 6px; font-weight: 600; }
+        .feedback-valid { color: #07845a; }
+        .feedback-error { color: #c0392b; }
+        .feedback-neutral { color: var(--muted); }
+        .receipt-row { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid #f0f3f8; font-size: 12px; }
+        .receipt-row:last-child { border-bottom: none; }
+        .txn-modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(16, 47, 99, 0.55); z-index: 2000; align-items: center; justify-content: center; padding: 16px; }
+        .txn-modal-backdrop.show { display: flex; }
+        .txn-modal { background: #fff; border-radius: 14px; padding: 24px; max-width: 430px; width: 100%; box-shadow: 0 12px 32px rgba(20, 45, 90, 0.2); }
+        .btn-primary-custom { background: var(--primary); color: #fff; border: none; border-radius: 8px; padding: 10px 18px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .btn-primary-custom:hover { background: #125396; }
+        .btn-primary-custom:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-secondary-custom { background: #eef2f7; color: var(--text); border: none; border-radius: 8px; padding: 10px 16px; font-size: 13px; font-weight: 600; cursor: pointer; }
+        .is-loading { position: relative; color: transparent !important; }
+        .is-loading::after { content: ""; position: absolute; width: 16px; height: 16px; top: 50%; left: 50%; margin: -8px 0 0 -8px; border: 2px solid #fff; border-top-color: transparent; border-radius: 50%; animation: spin 0.7s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .txn-toast-container { position: fixed; top: 20px; right: 20px; z-index: 3000; display: flex; flex-direction: column; gap: 10px; max-width: 360px; }
+        .txn-toast { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 9px; color: #fff; font-size: 12px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,0.15); transition: opacity 0.25s; }
+        .txn-toast-success { background: #07845a; }
+        .txn-toast-error { background: #c0392b; }
+        .txn-toast-info { background: #102f63; }
+        .txn-toast-hide { opacity: 0; }
+        .txn-toast-close { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; line-height: 1; }
+        #menuToggle { display: none; border: none; background: transparent; font-size: 23px; color: var(--dark); }
+        @media (max-width: 768px) {
+            .sidebar { left: -260px; } .sidebar.show { left: 0; }
+            .main-content { margin-left: 0; } .topbar { padding: 0 18px; }
+            #menuToggle { display: block; } .page-content { padding: 22px 16px; }
+        }
+    </style>
+</head>
+<body>
+    <aside class="sidebar" id="sidebar">
+        <div class="brand"><div class="brand-icon"><i class="bi bi-bank2"></i></div>SecureBank</div>
+
+        <div class="menu-label">CUSTOMER MENU</div>
+
+        <ul class="sidebar-menu">
+            <li><a href="customer-dashboard.html"><i class="bi bi-grid"></i> Dashboard</a></li>
+            <li><a href="customer-profile.html"><i class="bi bi-person-circle"></i> My Account</a></li>
+            <li><a href="customer-transactions.html"><i class="bi bi-clock-history"></i> Transaction History</a></li>
+            <li><a href="deposit.html"><i class="bi bi-plus-circle"></i> Deposit</a></li>
+            <li><a href="withdraw.html"><i class="bi bi-dash-circle"></i> Withdraw</a></li>
+            <li><a href="customer-transfer.html" class="active"><i class="bi bi-arrow-left-right"></i> Fund Transfer</a></li>
+        </ul>
+
+        <div class="sidebar-bottom">
+            <a href="customer-login.html" id="logoutButton"><i class="bi bi-box-arrow-right"></i> Logout</a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div class="d-flex align-items-center gap-3">
+                <button id="menuToggle" aria-label="Toggle menu"><i class="bi bi-list"></i></button>
+                <h5>Fund Transfer</h5>
+            </div>
+
+            <div class="profile">
+                <div class="profile-icon"><i class="bi bi-person-fill"></i></div>
+                <div>
+                    <div class="profile-name" id="customerNameTop">Customer</div>
+                    <div class="profile-role">Customer Account</div>
+                </div>
+            </div>
+        </header>
+
+        <section class="page-content">
+            <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+                <div>
+                    <h2 class="fw-bold mb-1" style="font-size: 24px; color: var(--dark);">Money Transfer</h2>
+                    <p class="text-muted small mb-0">Transfer funds securely with account validation, duplicate ID protection, and rollback safety.</p>
+                </div>
+                <a href="customer-dashboard.html" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-arrow-left me-1"></i> Back to Dashboard
+                </a>
+            </div>
+
+            <div id="transferAlertBox" style="display: none; margin-bottom: 18px;"></div>
+
+            <div class="txn-grid">
+                <section class="content-card">
+                    <h6 class="fw-bold mb-1" style="color: var(--dark);">Transfer Details</h6>
+                    <p class="text-muted small mb-3">Select sender and receiver accounts and enter a transfer amount.</p>
+
+                    <div class="balance-bar">
+                        <span id="senderBalanceInfo">Sender Available Balance: LKR 0.00</span>
+                        <span id="balanceAfterPreview">Balance after: —</span>
+                    </div>
+                    <div id="receiverBalanceInfo" class="balance-bar" style="margin-bottom: 16px;">Receiver Balance: —</div>
+
+                    <form id="transferForm" novalidate>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="senderAccountSelect">Sender Account</label>
+                            <select id="senderAccountSelect" class="form-select" required>
+                                <option value="">Loading accounts...</option>
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="receiverAccountSelect">Receiver Account</label>
+                            <select id="receiverAccountSelect" class="form-select mb-2">
+                                <option value="">Loading accounts...</option>
+                            </select>
+                            <input type="text" id="receiverAccountInput" class="form-control" maxlength="16" placeholder="Or type receiver account number" />
+                            <div id="accountFeedback" class="feedback-text feedback-neutral">Select sender and receiver accounts.</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="amountInput">Amount (LKR)</label>
+                            <input type="number" id="amountInput" class="form-control" step="0.01" min="0.01" placeholder="0.00" required />
+                            <div class="quick-chips">
+                                <button type="button" class="quick-chip" data-amount="500">LKR 500</button>
+                                <button type="button" class="quick-chip" data-amount="1000">LKR 1,000</button>
+                                <button type="button" class="quick-chip" data-amount="5000">LKR 5,000</button>
+                            </div>
+                            <div id="amountFeedback" class="feedback-text feedback-neutral">Enter an amount greater than 0.</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small" for="txnIdInput">Transaction ID (Optional)</label>
+                            <input type="text" id="txnIdInput" class="form-control" placeholder="e.g. TXN-2026-00010 (auto-generated if blank)" />
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="d-flex align-items-center gap-2 small" style="cursor: pointer;">
+                                <input type="checkbox" id="simulateRollbackInput" />
+                                <span>Simulate failure after sender deduction (test automatic rollback)</span>
+                            </label>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="reset" class="btn-secondary-custom" onclick="setTimeout(() => document.getElementById('amountInput').dispatchEvent(new Event('input')), 0)">Clear</button>
+                            <button type="submit" id="openConfirmBtn" class="btn-primary-custom" disabled>Continue to Transfer</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section id="receiptCard" class="content-card" style="display: none;">
+                    <h6 class="fw-bold mb-1" style="color: var(--dark);">Transfer Receipt</h6>
+                    <p class="text-muted small mb-3">Latest confirmed transfer details</p>
+                    <div id="receiptBody"></div>
+                </section>
+            </div>
+
+            <div class="text-center text-muted small mt-4">© 2026 SecureBank. All Rights Reserved.</div>
+        </section>
+    </main>
+
+    <div id="confirmModal" class="txn-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <div class="txn-modal">
+            <h5 id="confirmModalTitle" class="fw-bold mb-2">Confirm Money Transfer</h5>
+            <p id="confirmModalSummary" class="small mb-4"></p>
+            <div class="d-flex justify-content-end gap-2">
+                <button type="button" id="cancelModalBtn" class="btn-secondary-custom">Cancel</button>
+                <button type="button" id="confirmSubmitBtn" class="btn-primary-custom">Confirm Transfer</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const menuToggle = document.getElementById("menuToggle");
+        const sidebar = document.getElementById("sidebar");
+        if (menuToggle && sidebar) {
+            menuToggle.addEventListener("click", () => sidebar.classList.toggle("show"));
+        }
+    </script>
+
+    
+    <script src="js/transaction-utils.js"></script>
+    <script src="js/errorHandling.js"></script>
+    <script src="js/transfer.js"></script>
+
+    <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+        const nameTop = document.getElementById("customerNameTop");
+        const profileContainer = document.querySelector(".profile");
+        if (!nameTop && !profileContainer) return;
+
+        let badgeEl = document.getElementById("customerAccountBadge");
+        if (!badgeEl && nameTop && nameTop.parentElement) {
+            badgeEl = document.createElement("div");
+            badgeEl.id = "customerAccountBadge";
+            badgeEl.className = "profile-role";
+            nameTop.insertAdjacentElement("afterend", badgeEl);
+        }
+
+        try {
+            const res = await fetch("../backend/customer/customer_dashboard.php", {
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.success || !data.customer) return;
+
+            const cust = data.customer;
+            if (nameTop && cust.customer_name) {
+                nameTop.textContent = cust.customer_name;
+            }
+            if (badgeEl) {
+                const parts = [cust.account_type, cust.account_number].filter(Boolean);
+                if (parts.length > 0) {
+                    badgeEl.textContent = parts.join(" • ");
+                }
+            }
+        } catch (e) {
+            console.error("Failed to sync top-right customer profile:", e);
+        }
+    });
+</script>
+</body>
+</html>

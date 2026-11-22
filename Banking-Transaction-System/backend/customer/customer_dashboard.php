@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . "/../config/response.php";
@@ -9,10 +8,8 @@ requireMethod("GET");
 requireCustomer();
 
 try {
+    $accountId = (int) $_SESSION["customer_account_id"];
 
-    $accountId = (int)$_SESSION["customer_account_id"];
-
-    // Get logged-in customer's account
     $accountStmt = $pdo->prepare("
         SELECT
             id,
@@ -25,31 +22,33 @@ try {
         WHERE id = ?
         LIMIT 1
     ");
-
     $accountStmt->execute([$accountId]);
-
     $customer = $accountStmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$customer) {
         sendResponse(false, "Customer account not found.", [], 404);
     }
 
-    // Get only this customer's recent transactions
+    $accNo = $customer["account_number"];
+
     $transactionStmt = $pdo->prepare("
         SELECT
             transaction_id,
             transaction_type,
+            from_account,
+            to_account,
             amount,
             status,
+            failure_reason,
             created_at
         FROM transactions
-        WHERE account_number = ?
+        WHERE from_account = :acc1 OR to_account = :acc2
         ORDER BY created_at DESC, id DESC
         LIMIT 5
     ");
-
     $transactionStmt->execute([
-        $customer["account_number"]
+        ":acc1" => $accNo,
+        ":acc2" => $accNo
     ]);
 
     $transactions = $transactionStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -62,11 +61,8 @@ try {
             "recent_transactions" => $transactions
         ]
     );
-
 } catch (PDOException $e) {
-
     error_log("Customer Dashboard Error: " . $e->getMessage());
-
     sendResponse(
         false,
         "Unable to load dashboard information.",

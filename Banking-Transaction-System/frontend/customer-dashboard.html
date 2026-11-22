@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -509,6 +508,20 @@
             </li>
 
             <li>
+                <a href="deposit.html">
+                    <i class="bi bi-plus-circle"></i>
+                    Deposit
+                </a>
+            </li>
+
+            <li>
+                <a href="withdraw.html">
+                    <i class="bi bi-dash-circle"></i>
+                    Withdraw
+                </a>
+            </li>
+
+            <li>
                 <a href="customer-transfer.html">
                     <i class="bi bi-arrow-left-right"></i>
                     Fund Transfer
@@ -757,6 +770,45 @@
 
     <!-- CUSTOMER DASHBOARD JS -->
     <script src="js/customer-dashboard.js"></script>
+
+    <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+        const nameTop = document.getElementById("customerNameTop");
+        const profileContainer = document.querySelector(".profile");
+        if (!nameTop && !profileContainer) return;
+
+        let badgeEl = document.getElementById("customerAccountBadge");
+        if (!badgeEl && nameTop && nameTop.parentElement) {
+            badgeEl = document.createElement("div");
+            badgeEl.id = "customerAccountBadge";
+            badgeEl.className = "profile-role";
+            nameTop.insertAdjacentElement("afterend", badgeEl);
+        }
+
+        try {
+            const res = await fetch("../backend/customer/customer_dashboard.php", {
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.success || !data.customer) return;
+
+            const cust = data.customer;
+            if (nameTop && cust.customer_name) {
+                nameTop.textContent = cust.customer_name;
+            }
+            if (badgeEl) {
+                const parts = [cust.account_type, cust.account_number].filter(Boolean);
+                if (parts.length > 0) {
+                    badgeEl.textContent = parts.join(" • ");
+                }
+            }
+        } catch (e) {
+            console.error("Failed to sync top-right customer profile:", e);
+        }
+    });
+</script>
 
 </body>
 </html>
