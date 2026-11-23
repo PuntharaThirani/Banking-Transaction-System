@@ -1,14 +1,15 @@
 document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("transferForm");
-    const senderSelect = document.getElementById("senderAccountSelect");
+    const senderAccountDisplay = document.getElementById("senderAccountDisplay");
+    const senderAccountValue = document.getElementById("senderAccountValue");
     const receiverSelect = document.getElementById("receiverAccountSelect");
     const receiverInput = document.getElementById("receiverAccountInput");
     const amountInput = document.getElementById("amountInput");
     const txnIdInput = document.getElementById("txnIdInput");
     const simulateRollbackInput = document.getElementById("simulateRollbackInput");
+    const resetTransferBtn = document.getElementById("resetTransferBtn");
 
     const senderBalanceInfo = document.getElementById("senderBalanceInfo");
-    const receiverBalanceInfo = document.getElementById("receiverBalanceInfo");
     const balanceAfterPreview = document.getElementById("balanceAfterPreview");
     const accountFeedback = document.getElementById("accountFeedback");
     const amountFeedback = document.getElementById("amountFeedback");
@@ -23,7 +24,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const receiptCard = document.getElementById("receiptCard");
     const receiptBody = document.getElementById("receiptBody");
 
+    const nameTop = document.getElementById("customerNameTop");
+    const badgeEl = document.getElementById("customerAccountBadge");
+
     let accountsMap = new Map();
+    let senderAccountNo = "";
+    let senderName = "";
+    let senderBalance = null;
     let pendingPayload = null;
     let isSubmitting = false;
     let currentAttemptTxnId = null;
@@ -46,61 +53,49 @@ document.addEventListener("DOMContentLoaded", () => {
         return "";
     }
 
-    function getAccountBalance(accNo) {
-        const acc = accountsMap.get(String(accNo || "").trim());
-        if (!acc || acc.balance === undefined || acc.balance === null) return null;
-        const num = Number(acc.balance);
-        return Number.isFinite(num) ? num : null;
-    }
-
-    function setAccountBalance(accNo, newBalance) {
-        if (!accNo || newBalance === undefined || newBalance === null) return;
-        const acc = accountsMap.get(String(accNo));
-        if (!acc) return;
-
-        acc.balance = Number(newBalance);
-        [senderSelect, receiverSelect].forEach((sel) => {
-            if (!sel) return;
-            const opt = sel.querySelector(`option[value="${CSS.escape(String(accNo))}"]`);
-            if (opt) {
-                const name = acc.customer_name || acc.holder_name || "Customer";
-                opt.textContent = `${accNo} — ${name} (${TxnUtils.formatLKR(acc.balance)})`;
-            }
-        });
-    }
-
-    function updateBalanceBars() {
-        const senderNo = senderSelect ? senderSelect.value.trim() : "";
-        const receiverNo = getReceiverValue();
-        const senderBal = getAccountBalance(senderNo);
-        const receiverBal = getAccountBalance(receiverNo);
-
+    function updateBalanceDisplay() {
         if (senderBalanceInfo) {
-            senderBalanceInfo.textContent = senderBal !== null
-                ? `Sender Available Balance: ${TxnUtils.formatLKR(senderBal)}`
+            senderBalanceInfo.textContent = senderBalance !== null
+                ? `Sender Available Balance: ${TxnUtils.formatLKR(senderBalance)}`
                 : "Sender Available Balance: LKR 0.00";
         }
+    }
 
-        if (receiverBalanceInfo) {
-            receiverBalanceInfo.textContent = receiverBal !== null
-                ? `Receiver Balance: ${TxnUtils.formatLKR(receiverBal)}`
-                : "Receiver Balance: —";
+    function renderReceiverDropdown() {
+        if (!receiverSelect) return;
+        const prevSelected = receiverSelect.value;
+        const senderKey = String(senderAccountNo || "").trim().toUpperCase();
+
+        receiverSelect.innerHTML = `<option value="">-- Select receiver account --</option>`;
+
+        accountsMap.forEach((acc, accNo) => {
+            if (String(accNo).trim().toUpperCase() === senderKey) {
+                return;
+            }
+            const opt = document.createElement("option");
+            opt.value = accNo;
+            const holderName = acc.customer_name || acc.holder_name || "Customer";
+            opt.textContent = `${accNo} — ${holderName}`;
+            receiverSelect.appendChild(opt);
+        });
+
+        if (prevSelected && String(prevSelected).trim().toUpperCase() !== senderKey) {
+            const exists = Array.from(receiverSelect.options).some((o) => o.value === prevSelected);
+            if (exists) receiverSelect.value = prevSelected;
         }
     }
 
     function validateLive() {
-        const senderNo = senderSelect ? senderSelect.value.trim() : "";
         const receiverNo = getReceiverValue();
         const amtCheck = TxnUtils.validateAmount(amountInput ? amountInput.value : "");
-        const senderBal = getAccountBalance(senderNo);
 
         let accountsValid = true;
-        let accMsg = "Select sender and receiver accounts.";
+        let accMsg = "Select or enter a receiver account.";
         let accState = "neutral";
 
-        if (!senderNo) {
+        if (!senderAccountNo) {
             accountsValid = false;
-            accMsg = "Please select a sender account.";
+            accMsg = "Loading your sender account...";
             accState = "error";
         } else if (!receiverNo) {
             accountsValid = false;
@@ -110,12 +105,12 @@ document.addEventListener("DOMContentLoaded", () => {
             accountsValid = false;
             accMsg = "Receiver account number format is invalid.";
             accState = "error";
-        } else if (senderNo.toUpperCase() === receiverNo.toUpperCase()) {
+        } else if (senderAccountNo.toUpperCase() === receiverNo.toUpperCase()) {
             accountsValid = false;
             accMsg = ErrorHandler.getMessage("ERR_SAME_ACCOUNT");
             accState = "error";
         } else {
-            accMsg = "Valid sender and receiver accounts.";
+            accMsg = "Valid receiver account selected.";
             accState = "valid";
         }
 
@@ -126,23 +121,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (!amtCheck.valid) {
             if (balanceAfterPreview) {
-                balanceAfterPreview.textContent = senderBal !== null
-                    ? `Balance after: ${TxnUtils.formatLKR(senderBal)}`
+                balanceAfterPreview.textContent = senderBalance !== null
+                    ? `Balance after: ${TxnUtils.formatLKR(senderBalance)}`
                     : "Balance after: —";
             }
-        } else if (senderBal === null) {
-            amtMsg = "Select a sender account first.";
+        } else if (senderBalance === null) {
+            amtMsg = "Unable to read sender balance.";
             if (balanceAfterPreview) balanceAfterPreview.textContent = "Balance after: —";
-        } else if (amtCheck.value > senderBal) {
-            amtMsg = `Amount exceeds sender balance (${TxnUtils.formatLKR(senderBal)}).`;
+        } else if (amtCheck.value > senderBalance) {
+            amtMsg = `Amount exceeds sender balance (${TxnUtils.formatLKR(senderBalance)}).`;
             if (balanceAfterPreview) {
-                balanceAfterPreview.textContent = `Balance after: ${TxnUtils.formatLKR(senderBal - amtCheck.value)} (Insufficient)`;
+                balanceAfterPreview.textContent = `Balance after: ${TxnUtils.formatLKR(senderBalance - amtCheck.value)} (Insufficient)`;
             }
         } else {
             amountValid = true;
             amtMsg = `Valid transfer amount: ${TxnUtils.formatLKR(amtCheck.value)}`;
             if (balanceAfterPreview) {
-                balanceAfterPreview.textContent = `Balance after: ${TxnUtils.formatLKR(senderBal - amtCheck.value)}`;
+                balanceAfterPreview.textContent = `Balance after: ${TxnUtils.formatLKR(senderBalance - amtCheck.value)}`;
             }
         }
 
@@ -155,34 +150,71 @@ document.addEventListener("DOMContentLoaded", () => {
         return isValid;
     }
 
-    async function initAccounts() {
+    async function loadSenderAndReceivers() {
+        try {
+            const custRes = await fetch("../backend/customer/customer_dashboard.php", {
+                credentials: "same-origin",
+                headers: { "Accept": "application/json" }
+            });
+            if (custRes.status === 401) {
+                window.location.replace("customer-login.html");
+                return;
+            }
+            const custData = await custRes.json().catch(() => ({}));
+            if (custRes.ok && custData.success && custData.customer) {
+                const cust = custData.customer;
+                senderAccountNo = String(cust.account_number || "").trim();
+                senderName = String(cust.customer_name || "Customer").trim();
+                const parsedBal = Number(cust.balance);
+                if (Number.isFinite(parsedBal)) {
+                    senderBalance = parsedBal;
+                }
+
+                if (senderAccountDisplay) {
+                    senderAccountDisplay.textContent = `${senderAccountNo} — ${senderName}`;
+                }
+                if (senderAccountValue) {
+                    senderAccountValue.value = senderAccountNo;
+                }
+                if (nameTop) {
+                    nameTop.textContent = senderName;
+                }
+                if (badgeEl) {
+                    const parts = [cust.account_type, senderAccountNo].filter(Boolean);
+                    badgeEl.textContent = parts.join(" • ");
+                }
+
+                updateBalanceDisplay();
+                validateLive();
+            }
+        } catch (err) {
+            console.error("Error loading logged-in sender:", err);
+        }
+
         try {
             const accounts = await TxnUtils.fetchAccounts();
             accountsMap.clear();
+            accounts.forEach((acc) => {
+                const accNo = String(acc.account_number || acc.accountNumber || "").trim();
+                if (!accNo) return;
+                accountsMap.set(accNo, acc);
+            });
 
-            const fillSelect = (selectEl, placeholder) => {
-                if (!selectEl) return;
-                selectEl.innerHTML = `<option value="">${placeholder}</option>`;
-                accounts.forEach((acc) => {
-                    const accNo = acc.account_number || acc.accountNumber;
-                    if (!accNo) return;
-                    accountsMap.set(String(accNo), acc);
+            if (senderAccountNo && accountsMap.has(senderAccountNo)) {
+                const matched = accountsMap.get(senderAccountNo);
+                const dbBal = Number(matched.balance);
+                if (Number.isFinite(dbBal)) {
+                    senderBalance = dbBal;
+                }
+            }
 
-                    const opt = document.createElement("option");
-                    opt.value = accNo;
-                    const name = acc.customer_name || acc.holder_name || "Customer";
-                    const bal = TxnUtils.formatLKR(acc.balance ?? 0);
-                    opt.textContent = `${accNo} — ${name} (${bal})`;
-                    selectEl.appendChild(opt);
-                });
-            };
-
-            fillSelect(senderSelect, "-- Select sender account --");
-            fillSelect(receiverSelect, "-- Select receiver account --");
+            renderReceiverDropdown();
+            updateBalanceDisplay();
+            validateLive();
         } catch (err) {
             ErrorHandler.showError({
                 code: "ERR_DB_FAILURE",
-                message: err.message || "Unable to load accounts."
+                message: err.message || "Unable to load receiver accounts."
             }, alertBox);
         }
     }
@@ -196,19 +228,22 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    [senderSelect, receiverSelect].forEach((el) => {
-        if (!el) return;
-        el.addEventListener("change", () => {
+    if (receiverSelect) {
+        receiverSelect.addEventListener("change", () => {
+            if (receiverInput && receiverSelect.value) {
+                receiverInput.value = "";
+            }
             ErrorHandler.clearBanner(alertBox);
-            updateBalanceBars();
             validateLive();
         });
-    });
+    }
 
     if (receiverInput) {
         receiverInput.addEventListener("input", () => {
+            if (receiverSelect && receiverInput.value.trim() !== "") {
+                receiverSelect.value = "";
+            }
             ErrorHandler.clearBanner(alertBox);
-            updateBalanceBars();
             validateLive();
         });
     }
@@ -223,6 +258,15 @@ document.addEventListener("DOMContentLoaded", () => {
     if (txnIdInput) {
         txnIdInput.addEventListener("input", () => {
             currentAttemptTxnId = null;
+        });
+    }
+
+    if (resetTransferBtn) {
+        resetTransferBtn.addEventListener("click", () => {
+            setTimeout(() => {
+                ErrorHandler.clearBanner(alertBox);
+                validateLive();
+            }, 0);
         });
     }
 
@@ -255,12 +299,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 return;
             }
 
-            const senderNo = senderSelect.value.trim();
             const receiverNo = getReceiverValue();
             const amount = TxnUtils.validateAmount(amountInput.value).value;
 
             pendingPayload = {
-                sender_account: senderNo,
+                sender_account: senderAccountNo,
                 receiver_account: receiverNo,
                 amount,
                 transaction_id: txnId,
@@ -270,7 +313,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (modal && modalSummary) {
                 modalSummary.innerHTML = `
                     <strong>Transaction ID:</strong> ${TxnUtils.escapeHtml(txnId)}<br>
-                    <strong>From Account:</strong> ${TxnUtils.escapeHtml(senderNo)}<br>
+                    <strong>From Account:</strong> ${TxnUtils.escapeHtml(senderAccountNo)} (${TxnUtils.escapeHtml(senderName)})<br>
                     <strong>To Account:</strong> ${TxnUtils.escapeHtml(receiverNo)}<br>
                     <strong>Transfer Amount:</strong> ${TxnUtils.formatLKR(amount)}
                 `;
@@ -300,6 +343,7 @@ document.addEventListener("DOMContentLoaded", () => {
             try {
                 const res = await fetch("../backend/transactions/transfer.php", {
                     method: "POST",
+                    credentials: "same-origin",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(payloadToSend)
                 });
@@ -313,12 +357,10 @@ document.addEventListener("DOMContentLoaded", () => {
                         usedTxnIds.add(payloadToSend.transaction_id);
                     }
                     if (data.sender_balance !== undefined && data.sender_balance !== null) {
-                        setAccountBalance(payloadToSend.sender_account, data.sender_balance);
+                        const sb = Number(data.sender_balance);
+                        if (Number.isFinite(sb)) senderBalance = sb;
                     }
-                    if (data.receiver_balance !== undefined && data.receiver_balance !== null) {
-                        setAccountBalance(payloadToSend.receiver_account, data.receiver_balance);
-                    }
-                    updateBalanceBars();
+                    updateBalanceDisplay();
                     ErrorHandler.showError(errInfo, alertBox);
                     pendingPayload = null;
                     return;
@@ -327,9 +369,16 @@ document.addEventListener("DOMContentLoaded", () => {
                 usedTxnIds.add(data.transaction_id || payloadToSend.transaction_id);
                 currentAttemptTxnId = null;
 
-                setAccountBalance(data.sender_account, data.sender_new_balance);
-                setAccountBalance(data.receiver_account, data.receiver_new_balance);
-                updateBalanceBars();
+                if (data.sender_new_balance !== undefined && data.sender_new_balance !== null) {
+                    const newSb = Number(data.sender_new_balance);
+                    if (Number.isFinite(newSb)) {
+                        senderBalance = newSb;
+                        if (accountsMap.has(senderAccountNo)) {
+                            accountsMap.get(senderAccountNo).balance = newSb;
+                        }
+                    }
+                }
+                updateBalanceDisplay();
 
                 if (receiptCard && receiptBody) {
                     receiptBody.innerHTML = `
@@ -338,7 +387,6 @@ document.addEventListener("DOMContentLoaded", () => {
                         <div class="receipt-row"><span>To Account</span><strong>${TxnUtils.escapeHtml(data.receiver_account)}</strong></div>
                         <div class="receipt-row"><span>Amount</span><strong>${TxnUtils.formatLKR(data.amount)}</strong></div>
                         <div class="receipt-row"><span>Sender New Balance</span><strong>${TxnUtils.formatLKR(data.sender_new_balance)}</strong></div>
-                        <div class="receipt-row"><span>Receiver New Balance</span><strong>${TxnUtils.formatLKR(data.receiver_new_balance)}</strong></div>
                     `;
                     receiptCard.style.display = "block";
                 }
@@ -346,6 +394,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 ErrorHandler.showSuccess(data, alertBox);
                 if (amountInput) amountInput.value = "";
                 if (txnIdInput) txnIdInput.value = "";
+                if (receiverInput) receiverInput.value = "";
+                if (receiverSelect) receiverSelect.value = "";
                 if (simulateRollbackInput) simulateRollbackInput.checked = false;
                 pendingPayload = null;
             } catch (err) {
@@ -365,8 +415,5 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    initAccounts().then(() => {
-        updateBalanceBars();
-        validateLive();
-    });
+    loadSenderAndReceivers();
 });
