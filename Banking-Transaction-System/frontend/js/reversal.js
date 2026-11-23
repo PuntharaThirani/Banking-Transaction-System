@@ -1,354 +1,747 @@
+
 /**
  * Banking Transaction Error Management System
  * Module: Transaction Reversal (reversal.js)
- * Responsible: Member 4
+ *
+ * Customer:
+ * 1. Inspect transaction
+ * 2. Submit reversal request
+ * 3. Wait for admin approval
+ *
+ * IMPORTANT:
+ * Customer submission does NOT reverse the transaction.
+ * Balance changes only after admin approval.
  */
 
 const ReversalManager = (() => {
-    const API_ENDPOINT = '../backend/transactions/reversal.php';
 
-    // State
+
+    // 1. CONFIGURATION
+    const API_URL = '../backend/transactions/reversal.php';
+
     const state = {
         currentTxnId: null,
         currentTxn: null,
         isSubmitting: false
     };
 
-    // Cached DOM Elements
-    let elements = {};
+   
+    // 2. DOM HELPERS
 
-    function init() {
-        cacheElements();
-        bindEvents();
+    const getElement = (id) => document.getElementById(id);
+
+    function showElement(element) {
+        if (!element) return;
+
+        element.style.display = '';
+        element.classList.remove('d-none');
     }
 
-    function cacheElements() {
-        elements = {
-            // Modal Elements
-            reversalModal: document.getElementById('reversalConfirmModal'),
-            closeModalBtns: document.querySelectorAll('.close-reversal-modal'),
-            modalTargetTxnId: document.getElementById('revModalTxnId'),
-            modalTargetType: document.getElementById('revModalType'),
-            modalTargetAmount: document.getElementById('revModalAmount'),
-            modalImpactSummary: document.getElementById('revModalImpactSummary'),
-            modalReasonInput: document.getElementById('revModalReasonInput'),
-            modalConfirmCheckbox: document.getElementById('revModalConfirmCheckbox'),
-            modalSubmitBtn: document.getElementById('revModalSubmitBtn'),
-            modalErrorBanner: document.getElementById('revModalErrorBanner'),
-            modalEligibilityWarning: document.getElementById('revModalEligibilityWarning'),
+    function hideElement(element) {
+        if (!element) return;
 
-            // Standalone Lookup Tool (if present on page)
-            lookupInput: document.getElementById('reversalLookupInput'),
-            lookupBtn: document.getElementById('reversalLookupBtn'),
-            lookupResultCard: document.getElementById('reversalLookupResultCard'),
-            lookupResultBody: document.getElementById('reversalLookupResultBody')
-        };
+        element.style.display = 'none';
     }
 
-    function bindEvents() {
-        if (elements.closeModalBtns) {
-            elements.closeModalBtns.forEach(btn => {
-                btn.addEventListener('click', closeReversalModal);
-            });
+  
+    // 3. NOTIFICATION
+
+    function showMessage(message, type = 'info') {
+
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+            return;
         }
 
-        if (elements.reversalModal) {
-            elements.reversalModal.addEventListener('click', (e) => {
-                if (e.target === elements.reversalModal) {
-                    closeReversalModal();
-                }
-            });
+        if (typeof window.showNotification === 'function') {
+            window.showNotification(message, type);
+            return;
         }
 
-        if (elements.modalConfirmCheckbox) {
-            elements.modalConfirmCheckbox.addEventListener('change', validateForm);
-        }
-
-        if (elements.modalReasonInput) {
-            elements.modalReasonInput.addEventListener('input', validateForm);
-        }
-
-        if (elements.modalSubmitBtn) {
-            elements.modalSubmitBtn.addEventListener('click', () => {
-                handleSubmit();
-            });
-        }
-
-        if (elements.lookupBtn && elements.lookupInput) {
-            elements.lookupBtn.addEventListener('click', () => {
-                handleLookup();
-            });
-            elements.lookupInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleLookup();
-                }
-            });
-        }
+        alert(message);
     }
 
-    function validateForm() {
-        if (!elements.modalSubmitBtn) return false;
+   
+    // 4. API REQUEST
 
-        const reason = (elements.modalReasonInput ? elements.modalReasonInput.value.trim() : '');
-        const confirmed = elements.modalConfirmCheckbox ? elements.modalConfirmCheckbox.checked : false;
-        const isEligible = state.currentTxn && state.currentTxn.eligible !== false;
+    async function apiRequest(url, options = {}) {
 
-        const isValid = isEligible && reason.length >= 3 && confirmed && !state.isSubmitting;
-        elements.modalSubmitBtn.disabled = !isValid;
-        return isValid;
-    }
-
-    /**
-     * Inspects a transaction for reversal eligibility via GET
-     */
-    async function inspectTransaction(txnId) {
-        if (!txnId) throw new Error('Transaction ID is required.');
-
-        const res = await fetch(`${API_ENDPOINT}?transaction_id=${encodeURIComponent(txnId)}`, {
+        const response = await fetch(url, {
             credentials: 'same-origin',
-            headers: { 'Accept': 'application/json' }
+            ...options
         });
 
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || data.success === false) {
-            throw new Error(data.message || 'Transaction lookup failed.');
-        }
-
-        return data;
-    }
-
-    /**
-     * Opens the Reversal Modal for a specified transaction ID
-     */
-    async function openModal(txnId) {
-        if (!elements.reversalModal) return;
-
-        state.currentTxnId = txnId;
-        state.currentTxn = null;
-
-        // Reset inputs
-        if (elements.modalReasonInput) elements.modalReasonInput.value = '';
-        if (elements.modalConfirmCheckbox) elements.modalConfirmCheckbox.checked = false;
-        if (elements.modalErrorBanner) elements.modalErrorBanner.style.display = 'none';
-        if (elements.modalEligibilityWarning) elements.modalEligibilityWarning.style.display = 'none';
-        if (elements.modalSubmitBtn) elements.modalSubmitBtn.disabled = true;
-
-        if (elements.modalTargetTxnId) elements.modalTargetTxnId.textContent = txnId;
-        if (elements.modalTargetType) elements.modalTargetType.textContent = 'Verifying...';
-        if (elements.modalTargetAmount) elements.modalTargetAmount.textContent = '...';
-        if (elements.modalImpactSummary) elements.modalImpactSummary.textContent = 'Checking eligibility...';
-
-        elements.reversalModal.style.display = 'flex';
+        let result;
 
         try {
-            const result = await inspectTransaction(txnId);
-            const txn = result.transaction;
-            state.currentTxn = { ...txn, eligible: result.eligible };
+            result = await response.json();
+        } catch (error) {
+            console.error('Invalid JSON response:', error);
+            throw new Error(
+                'Invalid server response. Please try again.'
+            );
+        }
 
-            const type = (txn.transaction_type || '').toUpperCase();
-            const amountFormatted = formatMoney(txn.amount);
+        if (
+            !response.ok ||
+            !result ||
+            result.success !== true
+        ) {
+            throw new Error(
+                result?.message || 'Something went wrong.'
+            );
+        }
 
-            if (elements.modalTargetType) elements.modalTargetType.textContent = type;
-            if (elements.modalTargetAmount) elements.modalTargetAmount.textContent = amountFormatted;
+        return result;
+    }
 
-            // Compute financial impact description
-            let impact = '';
-            if (type === 'DEPOSIT') {
-                impact = `Reversal will DEBIT ${amountFormatted} from account ${txn.to_account || 'target'}.`;
-            } else if (type === 'WITHDRAWAL') {
-                impact = `Reversal will CREDIT ${amountFormatted} refund back to account ${txn.from_account || 'target'}.`;
-            } else if (type === 'TRANSFER') {
-                impact = `Reversal will DEBIT ${amountFormatted} from recipient (${txn.to_account}) and CREDIT ${amountFormatted} refund to sender (${txn.from_account}).`;
-            } else {
-                impact = `Reversal of transaction type ${type}.`;
-            }
+    
+    // 5. CUSTOM MODAL CONTROLS
 
-            if (elements.modalImpactSummary) elements.modalImpactSummary.textContent = impact;
+    function openModal() {
 
-            // Ineligible handling
-            if (!result.eligible) {
-                if (elements.modalEligibilityWarning) {
-                    elements.modalEligibilityWarning.style.display = 'block';
-                    elements.modalEligibilityWarning.textContent = result.ineligibility_reason || 'This transaction cannot be reversed.';
-                }
-                if (elements.modalSubmitBtn) elements.modalSubmitBtn.disabled = true;
-            } else {
-                validateForm();
-            }
+        const modalElement = getElement(
+            'reversalConfirmModal'
+        );
 
-        } catch (err) {
-            console.error('Reversal inspect error:', err);
-            if (elements.modalErrorBanner) {
-                elements.modalErrorBanner.style.display = 'block';
-                elements.modalErrorBanner.textContent = err.message || 'Failed to inspect transaction.';
-            }
+        if (!modalElement) {
+            console.error('Reversal modal not found.');
+            return false;
+        }
+
+        modalElement.style.display = 'flex';
+        modalElement.classList.add('show');
+        modalElement.removeAttribute('aria-hidden');
+
+        document.body.style.overflow = 'hidden';
+
+        return true;
+    }
+
+    function closeModal() {
+
+        const modalElement = getElement(
+            'reversalConfirmModal'
+        );
+
+        if (!modalElement) return;
+
+        modalElement.style.display = 'none';
+        modalElement.classList.remove('show');
+        modalElement.setAttribute('aria-hidden', 'true');
+
+        document.body.style.overflow = '';
+    }
+
+   
+    // 6. ERROR MESSAGE
+
+    function showError(message) {
+
+        const errorBanner = getElement(
+            'revModalErrorBanner'
+        );
+
+        if (errorBanner) {
+            errorBanner.textContent = message;
+            showElement(errorBanner);
+        } else {
+            showMessage(message, 'error');
         }
     }
 
-    function closeReversalModal() {
-        if (elements.reversalModal) {
-            elements.reversalModal.style.display = 'none';
+    function clearError() {
+
+        const errorBanner = getElement(
+            'revModalErrorBanner'
+        );
+
+        if (errorBanner) {
+            errorBanner.textContent = '';
+            hideElement(errorBanner);
         }
+    }
+
+   
+    // 7. FORMAT HELPERS
+
+    function formatCurrency(amount) {
+
+        const numericAmount = Number(amount);
+
+        if (!Number.isFinite(numericAmount)) {
+            return 'Rs. 0.00';
+        }
+
+        return 'Rs. ' + numericAmount.toLocaleString(
+            'en-US',
+            {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            }
+        );
+    }
+
+    function formatTransactionType(type) {
+
+        const types = {
+            DEPOSIT: 'Deposit',
+            WITHDRAWAL: 'Withdrawal',
+            TRANSFER: 'Transfer',
+            REVERSAL: 'Reversal'
+        };
+
+        return types[type] || type || 'Unknown';
+    }
+
+   
+    // 8. SUBMIT BUTTON STATE
+
+    function setSubmitting(isSubmitting) {
+
+        state.isSubmitting = isSubmitting;
+
+        const button = getElement(
+            'revModalSubmitBtn'
+        );
+
+        if (!button) return;
+
+        button.disabled = isSubmitting;
+
+        button.innerHTML = isSubmitting
+            ? '<span class="spinner-border spinner-border-sm me-1"></span> Submitting Request...'
+            : '<i class="bi bi-arrow-counterclockwise me-1"></i> Submit Reversal Request';
+    }
+
+    function updateSubmitButtonState() {
+
+        const reasonInput = getElement(
+            'revModalReasonInput'
+        );
+
+        const checkbox = getElement(
+            'revModalConfirmCheckbox'
+        );
+
+        const submitButton = getElement(
+            'revModalSubmitBtn'
+        );
+
+        if (!reasonInput || !checkbox || !submitButton) {
+            return;
+        }
+
+        const reason = reasonInput.value.trim();
+
+        const valid =
+            reason.length >= 3 &&
+            reason.length <= 255 &&
+            checkbox.checked &&
+            state.currentTxn !== null &&
+            state.currentTxn.eligible === true &&
+            !state.isSubmitting;
+
+        submitButton.disabled = !valid;
+    }
+
+   
+    // 9. RESET MODAL
+
+    function resetModal() {
+
+        const reasonInput = getElement(
+            'revModalReasonInput'
+        );
+
+        const checkbox = getElement(
+            'revModalConfirmCheckbox'
+        );
+
+        const warning = getElement(
+            'revModalEligibilityWarning'
+        );
+
+        const submitButton = getElement(
+            'revModalSubmitBtn'
+        );
+
+        if (reasonInput) {
+            reasonInput.value = '';
+        }
+
+        if (checkbox) {
+            checkbox.checked = false;
+        }
+
+        if (warning) {
+            hideElement(warning);
+            warning.textContent = '';
+        }
+
+        if (submitButton) {
+            submitButton.disabled = true;
+        }
+
+        clearError();
+        setSubmitting(false);
+    }
+
+    // 10. INSPECT TRANSACTION
+
+    async function inspectTransaction(transactionId) {
+
+        const url =
+            API_URL +
+            '?transaction_id=' +
+            encodeURIComponent(transactionId);
+
+        return await apiRequest(url, {
+            method: 'GET'
+        });
+    }
+
+    
+    // 11. OPEN REVERSAL MODAL
+
+    async function open(transactionId) {
+
+        if (!transactionId) {
+            showMessage(
+                'Transaction ID is required.',
+                'error'
+            );
+            return;
+        }
+
+        state.currentTxnId = transactionId;
+        state.currentTxn = null;
+
+        resetModal();
+
+        const warning = getElement(
+            'revModalEligibilityWarning'
+        );
+
+        if (warning) {
+            warning.textContent =
+                'Checking transaction eligibility...';
+
+            showElement(warning);
+        }
+
+        if (!openModal()) return;
+
+        try {
+
+            const result = await inspectTransaction(
+                transactionId
+            );
+
+            console.log(
+                'FULL API RESPONSE:',
+                result
+            );
+
+            /*
+             * IMPORTANT:
+             * response.php uses array_merge().
+             *
+             * Therefore the response is:
+             *
+             * {
+             *   success: true,
+             *   message: "...",
+             *   transaction: {...},
+             *   eligible: true,
+             *   ineligibility_reason: null
+             * }
+             *
+             * NOT result.data.transaction
+             */
+
+            const data = result;
+
+            if (
+                !data ||
+                typeof data !== 'object'
+            ) {
+                throw new Error(
+                    'Invalid transaction data received from server.'
+                );
+            }
+
+            const txn = data.transaction;
+
+            if (
+                !txn ||
+                typeof txn !== 'object'
+            ) {
+                console.error(
+                    'Transaction data missing:',
+                    result
+                );
+
+                throw new Error(
+                    'Transaction details not found. Please check the API response.'
+                );
+            }
+
+            if (
+                !txn.transaction_id ||
+                !txn.transaction_type ||
+                txn.amount === undefined
+            ) {
+                console.error(
+                    'Incomplete transaction information:',
+                    txn
+                );
+
+                throw new Error(
+                    'Transaction information is incomplete.'
+                );
+            }
+
+            state.currentTxn = {
+                ...txn,
+                eligible: data.eligible === true
+            };
+
+            // Display transaction details.
+
+            const txnIdElement = getElement(
+                'revModalTxnId'
+            );
+
+            const typeElement = getElement(
+                'revModalType'
+            );
+
+            const amountElement = getElement(
+                'revModalAmount'
+            );
+
+            const impactElement = getElement(
+                'revModalImpactSummary'
+            );
+
+            if (txnIdElement) {
+                txnIdElement.textContent =
+                    txn.transaction_id;
+            }
+
+            if (typeElement) {
+                typeElement.textContent =
+                    formatTransactionType(
+                        txn.transaction_type
+                    );
+            }
+
+            if (amountElement) {
+                amountElement.textContent =
+                    formatCurrency(txn.amount);
+            }
+
+            if (impactElement) {
+                impactElement.textContent =
+                    'Your reversal request will be sent to the administrator. ' +
+                    'Your account balance will not change until the request is approved.';
+            }
+
+            // Check eligibility.
+
+            if (data.eligible !== true) {
+
+                const reason =
+                    data.ineligibility_reason ||
+                    'This transaction is not eligible for reversal.';
+
+                if (warning) {
+                    warning.textContent = reason;
+                    showElement(warning);
+                }
+
+                updateSubmitButtonState();
+
+                return;
+            }
+
+            if (warning) {
+                hideElement(warning);
+            }
+
+            updateSubmitButtonState();
+
+        } catch (error) {
+
+            console.error(
+                'Transaction inspection error:',
+                error
+            );
+
+            showError(error.message);
+        }
+    }
+
+    
+    // 12. SUBMIT REVERSAL REQUEST
+
+    async function handleSubmit() {
+
+        if (state.isSubmitting) return;
+
+        clearError();
+
+        const reasonInput = getElement(
+            'revModalReasonInput'
+        );
+
+        const checkbox = getElement(
+            'revModalConfirmCheckbox'
+        );
+
+        if (!reasonInput || !checkbox) {
+            showError(
+                'Reversal form elements are missing.'
+            );
+            return;
+        }
+
+        const reason = reasonInput.value.trim();
+
+        if (
+            !state.currentTxnId ||
+            !state.currentTxn ||
+            state.currentTxn.eligible !== true
+        ) {
+            showError(
+                'Please select an eligible transaction.'
+            );
+            return;
+        }
+
+        if (reason.length < 3) {
+            showError(
+                'Please enter a reason with at least 3 characters.'
+            );
+            return;
+        }
+
+        if (reason.length > 255) {
+            showError(
+                'Reason cannot exceed 255 characters.'
+            );
+            return;
+        }
+
+        if (!checkbox.checked) {
+            showError(
+                'Please confirm before submitting the request.'
+            );
+            return;
+        }
+
+        const originalTxnId = state.currentTxnId;
+
+        try {
+
+            setSubmitting(true);
+
+            const result = await apiRequest(
+                API_URL,
+                {
+                    method: 'POST',
+
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+
+                    body: JSON.stringify({
+                        action: 'request',
+                        transaction_id: originalTxnId,
+                        reason: reason
+                    })
+                }
+            );
+
+            console.log(
+                'Reversal request response:',
+                result
+            );
+
+            // Customer request is saved as PENDING.
+            // No balance is changed here.
+
+            closeModal();
+
+            state.currentTxnId = null;
+            state.currentTxn = null;
+
+            resetModal();
+
+            showMessage(
+                result.message ||
+                'Reversal request submitted successfully. Waiting for admin approval.',
+                'success'
+            );
+
+            // Refresh history if available.
+
+            if (
+                window.TransactionHistory &&
+                typeof window.TransactionHistory.refresh === 'function'
+            ) {
+                await window.TransactionHistory.refresh();
+            }
+
+        } catch (error) {
+
+            console.error(
+                'Reversal submission error:',
+                error
+            );
+
+            showError(error.message);
+
+        } finally {
+
+            setSubmitting(false);
+            updateSubmitButtonState();
+        }
+    }
+
+    // 13. CLOSE MODAL
+
+    function handleClose() {
+
+        closeModal();
+
         state.currentTxnId = null;
         state.currentTxn = null;
+
+        resetModal();
     }
 
-    /**
-     * Submits the atomic reversal request
-     */
-    async function handleSubmit() {
-        if (!state.currentTxnId || state.isSubmitting) return;
+  
+    // 14. EVENT LISTENERS
 
-        const reason = elements.modalReasonInput ? elements.modalReasonInput.value.trim() : '';
-        if (reason.length < 3) {
-            showModalError('Please provide a descriptive reason for this reversal (at least 3 characters).');
-            return;
+    function init() {
+
+        const submitButton = getElement(
+            'revModalSubmitBtn'
+        );
+
+        const reasonInput = getElement(
+            'revModalReasonInput'
+        );
+
+        const checkbox = getElement(
+            'revModalConfirmCheckbox'
+        );
+
+        const closeButtons = document.querySelectorAll(
+            '.close-reversal-modal'
+        );
+
+        if (submitButton) {
+            submitButton.addEventListener(
+                'click',
+                handleSubmit
+            );
         }
 
-        state.isSubmitting = true;
-        setLoadingState(true);
-
-        try {
-            const res = await fetch(API_ENDPOINT, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
-                    transaction_id: state.currentTxnId,
-                    reason: reason
-                })
-            });
-
-            const data = await res.json().catch(() => ({}));
-
-            if (!res.ok || data.success === false) {
-                const code = data.code || 'ERR_REVERSAL_FAILED';
-                const msg = data.message || 'Reversal failed.';
-                throw new Error(msg);
-            }
-
-            // Success
-            closeReversalModal();
-
-            if (typeof TxnUtils !== 'undefined' && TxnUtils.showToast) {
-                TxnUtils.showToast(`Transaction ${state.currentTxnId} reversed successfully! Reversal ID: ${data.reversal_transaction_id}`, 'success');
-            } else {
-                alert(`Transaction ${state.currentTxnId} reversed successfully!\nReversal ID: ${data.reversal_transaction_id}`);
-            }
-
-            // Close transaction detail modal if open
-            const detailModal = document.getElementById('txnDetailModal');
-            if (detailModal) detailModal.style.display = 'none';
-
-            // Refresh History if history module exists
-            if (typeof TransactionHistory !== 'undefined' && TransactionHistory.refresh) {
-                TransactionHistory.refresh();
-            }
-
-        } catch (err) {
-            console.error('Reversal execution error:', err);
-            showModalError(err.message || 'Failed to complete reversal.');
-        } finally {
-            state.isSubmitting = false;
-            setLoadingState(false);
-            validateForm();
+        if (reasonInput) {
+            reasonInput.addEventListener(
+                'input',
+                updateSubmitButtonState
+            );
         }
+
+        if (checkbox) {
+            checkbox.addEventListener(
+                'change',
+                updateSubmitButtonState
+            );
+        }
+
+        closeButtons.forEach(button => {
+            button.addEventListener(
+                'click',
+                handleClose
+            );
+        });
+
+        // Close when clicking outside modal content.
+
+        const modalElement = getElement(
+            'reversalConfirmModal'
+        );
+
+        if (modalElement) {
+            modalElement.addEventListener(
+                'click',
+                function (event) {
+
+                    if (event.target === modalElement) {
+                        handleClose();
+                    }
+                }
+            );
+        }
+
+        // Optional standalone transaction lookup.
+
+        const lookupButton = getElement(
+            'reversalLookupBtn'
+        );
+
+        const lookupInput = getElement(
+            'reversalLookupInput'
+        );
+
+        if (lookupButton && lookupInput) {
+
+            lookupButton.addEventListener(
+                'click',
+                () => {
+
+                    const transactionId =
+                        lookupInput.value.trim();
+
+                    if (!transactionId) {
+                        showMessage(
+                            'Enter a transaction ID.',
+                            'error'
+                        );
+                        return;
+                    }
+
+                    open(transactionId);
+                }
+            );
+        }
+
+        console.log(
+            'ReversalManager initialized successfully.'
+        );
     }
 
-    async function handleLookup() {
-        if (!elements.lookupInput) return;
-        const query = elements.lookupInput.value.trim();
-        if (!query) {
-            if (typeof TxnUtils !== 'undefined') TxnUtils.showToast('Please enter a Transaction ID.', 'warning');
-            return;
-        }
 
-        try {
-            const result = await inspectTransaction(query);
-            const txn = result.transaction;
-
-            if (elements.lookupResultCard && elements.lookupResultBody) {
-                elements.lookupResultCard.style.display = 'block';
-                elements.lookupResultBody.innerHTML = `
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <strong class="text-primary">${escapeHtml(txn.transaction_id)}</strong>
-                        <span class="badge ${result.eligible ? 'bg-success' : 'bg-secondary'}">
-                            ${result.eligible ? 'Eligible for Reversal' : 'Ineligible'}
-                        </span>
-                    </div>
-                    <div class="small text-muted mb-2">
-                        Type: <strong>${escapeHtml(txn.transaction_type)}</strong> • 
-                        Amount: <strong>${formatMoney(txn.amount)}</strong> • 
-                        Status: <strong>${escapeHtml(txn.status)}</strong>
-                    </div>
-                    ${!result.eligible ? `<div class="alert alert-warning py-1 px-2 small mb-2">${escapeHtml(result.ineligibility_reason)}</div>` : ''}
-                    <div class="mt-3">
-                        ${result.eligible ? `
-                            <button type="button" class="btn btn-sm btn-warning fw-semibold" onclick="ReversalManager.open('${escapeHtml(txn.transaction_id)}')">
-                                <i class="bi bi-arrow-counterclockwise me-1"></i>Proceed to Reverse
-                            </button>
-                        ` : ''}
-                    </div>
-                `;
-            }
-        } catch (err) {
-            if (elements.lookupResultCard && elements.lookupResultBody) {
-                elements.lookupResultCard.style.display = 'block';
-                elements.lookupResultBody.innerHTML = `
-                    <div class="alert alert-danger py-2 px-3 small mb-0">
-                        <i class="bi bi-exclamation-triangle me-1"></i>${escapeHtml(err.message)}
-                    </div>
-                `;
-            }
-        }
-    }
-
-    function showModalError(msg) {
-        if (elements.modalErrorBanner) {
-            elements.modalErrorBanner.style.display = 'block';
-            elements.modalErrorBanner.textContent = msg;
-        }
-    }
-
-    function setLoadingState(loading) {
-        if (!elements.modalSubmitBtn) return;
-        if (loading) {
-            elements.modalSubmitBtn.disabled = true;
-            elements.modalSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Processing Reversal...';
-        } else {
-            elements.modalSubmitBtn.innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Confirm & Reverse';
-        }
-    }
-
-    function formatMoney(val) {
-        if (typeof TxnUtils !== 'undefined' && TxnUtils.formatLKR) {
-            return TxnUtils.formatLKR(val);
-        }
-        const num = Number(val);
-        return 'LKR ' + (Number.isFinite(num) ? num.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00');
-    }
-
-    function escapeHtml(str) {
-        return String(str || '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
-    }
+    // 15. PUBLIC METHODS
 
     return {
         init,
-        open: openModal,
-        inspect: inspectTransaction,
-        submit: handleSubmit
+        open,
+        close: handleClose
     };
+
 })();
 
-document.addEventListener('DOMContentLoaded', () => {
-    ReversalManager.init();
-});
+
+// 16. INITIALIZE
+document.addEventListener(
+    'DOMContentLoaded',
+    () => {
+        ReversalManager.init();
+    }
+);

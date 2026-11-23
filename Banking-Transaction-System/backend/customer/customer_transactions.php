@@ -8,22 +8,44 @@ requireMethod("GET");
 requireCustomer();
 
 try {
+
+    // Get logged-in customer's account ID
     $accountId = (int) $_SESSION["customer_account_id"];
 
+
+    // 1. GET CUSTOMER ACCOUNT DETAILS
+
     $accStmt = $pdo->prepare("
-        SELECT id, account_number, customer_name, account_type, balance
+        SELECT
+            id,
+            account_number,
+            customer_name,
+            account_type,
+            balance
         FROM accounts
-        WHERE id = ?
+        WHERE id = :account_id
         LIMIT 1
     ");
-    $accStmt->execute([$accountId]);
+
+    $accStmt->execute([
+        ":account_id" => $accountId
+    ]);
+
     $customer = $accStmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$customer) {
-        sendResponse(false, "Customer account not found.", [], 404);
+        sendResponse(
+            false,
+            "Customer account not found.",
+            [],
+            404
+        );
     }
 
     $accNo = $customer["account_number"];
+
+
+    // 2. GET CUSTOMER TRANSACTION HISTORY
 
     $txnStmt = $pdo->prepare("
         SELECT
@@ -33,30 +55,59 @@ try {
             t.to_account,
             t.amount,
             t.status,
-            t.failure_reason,
             t.created_at,
+
             l.entry_type,
             l.balance_after
+
         FROM transactions t
+
         LEFT JOIN ledger_entries l
             ON l.transaction_id = t.transaction_id
-           AND l.account_number = :ledger_acc
-        WHERE t.from_account = :from_acc OR t.to_account = :to_acc
-        ORDER BY t.created_at DESC, t.id DESC
+            AND l.account_number = :ledger_account
+
+        WHERE
+            (
+                t.from_account = :from_account
+                OR
+                t.to_account = :to_account
+            )
+
+        ORDER BY
+            t.created_at DESC,
+            t.id DESC
     ");
+
     $txnStmt->execute([
-        ":ledger_acc" => $accNo,
-        ":from_acc"   => $accNo,
-        ":to_acc"     => $accNo
+        ":ledger_account" => $accNo,
+        ":from_account" => $accNo,
+        ":to_account" => $accNo
     ]);
 
-    $rows = $txnStmt->fetchAll(PDO::FETCH_ASSOC);
+    $transactions = $txnStmt->fetchAll(PDO::FETCH_ASSOC);
 
-    sendResponse(true, "Transaction history loaded successfully.", [
-        "customer"     => $customer,
-        "transactions" => $rows
-    ]);
+  
+    // 3. RETURN JSON RESPONSE
+
+    sendResponse(
+        true,
+        "Transaction history loaded successfully.",
+        [
+            "customer" => $customer,
+            "transactions" => $transactions
+        ]
+    );
+
 } catch (Throwable $e) {
-    error_log("Customer Transactions Error: " . $e->getMessage());
-    sendResponse(false, "Unable to load transaction history.", [], 500);
+
+    error_log(
+        "Customer Transactions Error: " . $e->getMessage()
+    );
+
+    sendResponse(
+        false,
+        "Unable to load transaction history.",
+        [],
+        500
+    );
 }

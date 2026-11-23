@@ -30,11 +30,18 @@ try {
             sendResponse(false, 'Customer account not found.', ['code' => 'ACCOUNT_NOT_FOUND'], 404);
         }
 
-        $filters[] = "(t.from_account = :cust_acc OR t.to_account = :cust_acc)";
+        $filters[] = "(t.from_account = :cust_acc
+    OR t.to_account = :cust_acc
+    OR t.account_number = :cust_acc
+)";
         $params[':cust_acc'] = $customerAccNo;
     } elseif ($isAdmin && !empty($_GET['account_number'])) {
         $accNo = trim((string) $_GET['account_number']);
-        $filters[] = "(t.from_account = :acc_no OR t.to_account = :acc_no)";
+        $filters[] = "(
+    t.from_account = :acc_no
+    OR t.to_account = :acc_no
+    OR t.account_number = :acc_no
+)";
         $params[':acc_no'] = $accNo;
     }
 

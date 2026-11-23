@@ -1,4 +1,20 @@
 <?php
+/**
+ * Banking Transaction Error Management System
+ * Module: Transaction Reversal
+ *
+ * Customer:
+ * - Inspect transaction
+ * - Submit reversal request (PENDING)
+ *
+ * Admin:
+ * - View reversal requests
+ * - Approve / Reject requests
+ *
+ * IMPORTANT:
+ * Customer request never changes account balance.
+ * Balance changes only after admin approval.
+ */
 
 require_once __DIR__ . '/../config/db.php';
 require_once __DIR__ . '/../config/response.php';
@@ -7,392 +23,835 @@ require_once __DIR__ . '/generate_txn_id.php';
 
 startSecureSession();
 
+header('Content-Type: application/json; charset=utf-8');
+
+$method = $_SERVER['REQUEST_METHOD'];
+
 $isAdmin = isset($_SESSION['admin_id']);
 $isCustomer = isset($_SESSION['customer_account_id']);
 
-if (!$isAdmin && !$isCustomer) {
-    sendResponse(false, 'Unauthorized. Please login first.', ['code' => 'UNAUTHORIZED'], 401);
-}
+/* 1. HELPER FUNCTIONS */
 
-// -------------------------------------------------------------
-// GET: Inspect / Validate transaction for reversal
-// -------------------------------------------------------------
-if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $txnId = isset($_GET['transaction_id']) ? trim((string) $_GET['transaction_id']) : '';
-
-    if ($txnId === '') {
-        sendResponse(false, 'Transaction ID is required.', ['code' => 'ERR_INVALID_TXN_ID'], 400);
+function reversalGetAccount(PDO $pdo, string $accountNumber, bool $lock = false): array|false
+{
+    $sql = "SELECT * FROM accounts WHERE account_number = ?";
+    
+    if ($lock) {
+        $sql .= " FOR UPDATE";
     }
 
-    try {
-        $stmt = $pdo->prepare("
-            SELECT
-                id, transaction_id, transaction_type, from_account, to_account,
-                amount, status, failure_reason, reverses_transaction_id, created_at
-            FROM transactions
-            WHERE transaction_id = :txn_id
-            LIMIT 1
-        ");
-        $stmt->execute([':txn_id' => $txnId]);
-        $txn = $stmt->fetch(PDO::FETCH_ASSOC);
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$accountNumber]);
 
-        if (!$txn) {
-            sendResponse(false, "Transaction '{$txnId}' not found.", ['code' => 'ERR_TXN_NOT_FOUND'], 404);
-        }
+    return $stmt->fetch(PDO::FETCH_ASSOC);
+}
 
-        // Customer authorization: verify customer is party to the transaction
-        if ($isCustomer && !$isAdmin) {
-            $accId = (int) $_SESSION['customer_account_id'];
-            $stmtAcc = $pdo->prepare("SELECT account_number FROM accounts WHERE id = ? LIMIT 1");
-            $stmtAcc->execute([$accId]);
-            $custAcc = $stmtAcc->fetchColumn();
+function reversalCustomerAccountNumber(PDO $pdo, int $accountId): ?string
+{
+    $stmt = $pdo->prepare("
+        SELECT account_number
+        FROM accounts
+        WHERE id = ?
+        LIMIT 1
+    ");
 
-            if ($txn['from_account'] !== $custAcc && $txn['to_account'] !== $custAcc) {
-                sendResponse(false, 'Access denied. You can only inspect your own transactions.', ['code' => 'FORBIDDEN'], 403);
+    $stmt->execute([$accountId]);
+
+    $number = $stmt->fetchColumn();
+
+    return $number !== false ? (string)$number : null;
+}
+
+function reversalGetCustomerOwnership(
+    PDO $pdo,
+    array $txn,
+    string $accountNumber
+): bool {
+
+    $type = $txn['transaction_type'];
+
+    if ($type === 'DEPOSIT') {
+        return ($txn['to_account'] ?: $txn['account_number']) === $accountNumber;
+    }
+
+    if ($type === 'WITHDRAWAL') {
+        return $txn['from_account'] === $accountNumber
+            || $txn['account_number'] === $accountNumber;
+    }
+
+    if ($type === 'TRANSFER') {
+        return $txn['from_account'] === $accountNumber;
+    }
+
+    return false;
+}
+
+function reversalCheckLedger(PDO $pdo, array $txn): bool
+{
+    $stmt = $pdo->prepare("
+        SELECT account_number, entry_type, amount
+        FROM ledger_entries
+        WHERE transaction_id = ?
+    ");
+
+    $stmt->execute([$txn['transaction_id']]);
+
+    $entries = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $amount = (float)$txn['amount'];
+
+    if ($txn['transaction_type'] === 'DEPOSIT') {
+
+        $account = $txn['to_account'] ?: $txn['account_number'];
+
+        foreach ($entries as $entry) {
+            if (
+                $entry['account_number'] === $account &&
+                $entry['entry_type'] === 'CREDIT' &&
+                abs((float)$entry['amount'] - $amount) < 0.001
+            ) {
+                return true;
             }
         }
 
-        $type = strtoupper($txn['transaction_type']);
-        $status = strtoupper($txn['status']);
+        return false;
+    }
 
-        // Check eligibility
-        $eligible = true;
-        $ineligibilityReason = '';
+    if ($txn['transaction_type'] === 'WITHDRAWAL') {
 
-        if ($type === 'REVERSAL') {
-            $eligible = false;
-            $ineligibilityReason = 'Cannot reverse a reversal transaction.';
-        } elseif ($status === 'REVERSED') {
-            $eligible = false;
-            $ineligibilityReason = 'Transaction has already been reversed.';
-        } elseif ($status !== 'SUCCESS') {
-            $eligible = false;
-            $ineligibilityReason = "Transaction cannot be reversed because its status is '{$status}'.";
+        $account = $txn['from_account'] ?: $txn['account_number'];
+
+        foreach ($entries as $entry) {
+            if (
+                $entry['account_number'] === $account &&
+                $entry['entry_type'] === 'DEBIT' &&
+                abs((float)$entry['amount'] - $amount) < 0.001
+            ) {
+                return true;
+            }
         }
 
-        sendResponse(true, 'Transaction lookup successful.', [
-            'transaction'           => $txn,
-            'eligible'              => $eligible,
-            'ineligibility_reason'  => $ineligibilityReason
-        ]);
-    } catch (Throwable $e) {
-        error_log("Reversal lookup error: " . $e->getMessage());
-        sendResponse(false, 'Failed to inspect transaction.', ['error' => $e->getMessage()], 500);
+        return false;
     }
+
+    if ($txn['transaction_type'] === 'TRANSFER') {
+
+        $debitFound = false;
+        $creditFound = false;
+
+        foreach ($entries as $entry) {
+
+            if (
+                $entry['account_number'] === $txn['from_account'] &&
+                $entry['entry_type'] === 'DEBIT' &&
+                abs((float)$entry['amount'] - $amount) < 0.001
+            ) {
+                $debitFound = true;
+            }
+
+            if (
+                $entry['account_number'] === $txn['to_account'] &&
+                $entry['entry_type'] === 'CREDIT' &&
+                abs((float)$entry['amount'] - $amount) < 0.001
+            ) {
+                $creditFound = true;
+            }
+        }
+
+        return $debitFound && $creditFound;
+    }
+
+    return false;
 }
 
-// -------------------------------------------------------------
-// POST: Execute atomic transaction reversal
-// -------------------------------------------------------------
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    sendResponse(false, 'Method not allowed.', [], 405);
-}
+function reversalAddLedger(
+    PDO $pdo,
+    string $transactionId,
+    string $accountNumber,
+    string $entryType,
+    float $amount,
+    float $balance,
+    string $description
+): void {
 
-$input = getJsonInput();
-if (empty($input) && !empty($_POST)) {
-    $input = $_POST;
-}
-
-$origTxnId = isset($input['transaction_id']) ? trim((string) $input['transaction_id']) : '';
-$reason    = isset($input['reason']) ? trim((string) $input['reason']) : 'Customer/Admin requested reversal';
-
-if ($origTxnId === '') {
-    sendResponse(false, 'Transaction ID is required for reversal.', ['code' => 'ERR_INVALID_TXN_ID'], 400);
-}
-
-if (strlen($reason) < 3) {
-    sendResponse(false, 'A valid reason (minimum 3 characters) is required for reversal auditing.', ['code' => 'ERR_INVALID_REASON'], 400);
-}
-
-try {
-    $pdo->beginTransaction();
-
-    // 1. Lock original transaction row
-    $txnStmt = $pdo->prepare("
-        SELECT id, transaction_id, transaction_type, from_account, to_account, amount, status
-        FROM transactions
-        WHERE transaction_id = :txn_id
-        FOR UPDATE
+    $stmt = $pdo->prepare("
+        INSERT INTO ledger_entries
+        (
+            transaction_id,
+            account_number,
+            entry_type,
+            amount,
+            balance_after,
+            description
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
     ");
-    $txnStmt->execute([':txn_id' => $origTxnId]);
-    $origTxn = $txnStmt->fetch(PDO::FETCH_ASSOC);
 
-    if (!$origTxn) {
-        $pdo->rollBack();
-        logTransactionError($pdo, $origTxnId, 'ERR_TXN_NOT_FOUND', "Transaction '{$origTxnId}' does not exist for reversal.");
-        sendResponse(false, "Transaction '{$origTxnId}' not found.", ['code' => 'ERR_TXN_NOT_FOUND'], 404);
-    }
-
-    // 2. Customer authorization check
-    if ($isCustomer && !$isAdmin) {
-        $accId = (int) $_SESSION['customer_account_id'];
-        $stmtAcc = $pdo->prepare("SELECT account_number FROM accounts WHERE id = ? LIMIT 1");
-        $stmtAcc->execute([$accId]);
-        $custAcc = $stmtAcc->fetchColumn();
-
-        if ($origTxn['from_account'] !== $custAcc && $origTxn['to_account'] !== $custAcc) {
-            $pdo->rollBack();
-            sendResponse(false, 'Access denied. You can only reverse transactions involving your account.', ['code' => 'FORBIDDEN'], 403);
-        }
-    }
-
-    $type   = strtoupper($origTxn['transaction_type']);
-    $status = strtoupper($origTxn['status']);
-    $amount = (float) $origTxn['amount'];
-
-    // 3. Eligibility Checks
-    if ($type === 'REVERSAL') {
-        $pdo->rollBack();
-        logTransactionError($pdo, $origTxnId, 'ERR_INVALID_REVERSAL', "Cannot reverse a reversal transaction.");
-        sendResponse(false, 'Cannot reverse a reversal transaction.', ['code' => 'ERR_INVALID_REVERSAL'], 400);
-    }
-
-    if ($status === 'REVERSED') {
-        $pdo->rollBack();
-        logTransactionError($pdo, $origTxnId, 'ERR_ALREADY_REVERSED', "Transaction '{$origTxnId}' is already reversed.");
-        sendResponse(false, "Transaction '{$origTxnId}' has already been reversed.", ['code' => 'ERR_ALREADY_REVERSED'], 409);
-    }
-
-    if ($status !== 'SUCCESS') {
-        $pdo->rollBack();
-        logTransactionError($pdo, $origTxnId, 'ERR_INVALID_STATUS', "Cannot reverse transaction with status '{$status}'.");
-        sendResponse(false, "Cannot reverse transaction with status '{$status}'. Only SUCCESS transactions can be reversed.", ['code' => 'ERR_INVALID_STATUS'], 400);
-    }
-
-    // 4. Generate new Reversal Transaction ID
-    $reversalTxnId = generateTransactionId($pdo);
-
-    // 5. Perform reversal based on original transaction type
-    if ($type === 'DEPOSIT') {
-        // Original: Credited to_account.
-        // Reversal: Debit to_account.
-        $targetAcc = $origTxn['to_account'];
-
-        $accStmt = $pdo->prepare("SELECT balance, status FROM accounts WHERE account_number = :acc FOR UPDATE");
-        $accStmt->execute([':acc' => $targetAcc]);
-        $account = $accStmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$account) {
-            $pdo->rollBack();
-            sendResponse(false, "Account '{$targetAcc}' not found.", ['code' => 'ERR_ACCOUNT_NOT_FOUND'], 404);
-        }
-
-        if ($account['status'] !== 'ACTIVE') {
-            $pdo->rollBack();
-            sendResponse(false, "Account '{$targetAcc}' is {$account['status']}. Reversal cannot proceed.", ['code' => 'ERR_ACCOUNT_INACTIVE'], 400);
-        }
-
-        $currentBalance = (float) $account['balance'];
-        if ($currentBalance < $amount) {
-            $pdo->rollBack();
-            $msg = "Cannot reverse deposit: Account has insufficient balance (LKR " . number_format($currentBalance, 2) . ") to deduct LKR " . number_format($amount, 2) . ".";
-            logTransactionError($pdo, $origTxnId, 'ERR_INSUFFICIENT_FUNDS', $msg, null, $targetAcc, $amount);
-            sendResponse(false, $msg, ['code' => 'ERR_INSUFFICIENT_FUNDS', 'current_balance' => $currentBalance], 422);
-        }
-
-        $newBalance = $currentBalance - $amount;
-
-        // Update balance
-        $upd = $pdo->prepare("UPDATE accounts SET balance = :new_bal WHERE account_number = :acc");
-        $upd->execute([':new_bal' => $newBalance, ':acc' => $targetAcc]);
-
-        // Insert compensating ledger entry
-        $ledger = $pdo->prepare("
-            INSERT INTO ledger_entries (transaction_id, account_number, entry_type, amount, balance_after, description)
-            VALUES (:txn_id, :acc, 'DEBIT', :amount, :bal_after, :descr)
-        ");
-        $ledger->execute([
-            ':txn_id'    => $reversalTxnId,
-            ':acc'       => $targetAcc,
-            ':amount'    => $amount,
-            ':bal_after' => $newBalance,
-            ':descr'     => mb_substr("Reversal of DEPOSIT {$origTxnId} ({$reason})", 0, 255)
-        ]);
-
-        // Insert reversal transaction record
-        $insTxn = $pdo->prepare("
-            INSERT INTO transactions (transaction_id, transaction_type, from_account, to_account, amount, status, failure_reason, reverses_transaction_id)
-            VALUES (:txn_id, 'REVERSAL', :from_acc, NULL, :amount, 'SUCCESS', :reason, :rev_target)
-        ");
-        $insTxn->execute([
-            ':txn_id'     => $reversalTxnId,
-            ':from_acc'   => $targetAcc,
-            ':amount'     => $amount,
-            ':reason'     => mb_substr("Reversal of {$origTxnId}: {$reason}", 0, 255),
-            ':rev_target' => $origTxnId
-        ]);
-
-    } elseif ($type === 'WITHDRAWAL') {
-        // Original: Debited from_account.
-        // Reversal: Credit from_account.
-        $targetAcc = $origTxn['from_account'];
-
-        $accStmt = $pdo->prepare("SELECT balance, status FROM accounts WHERE account_number = :acc FOR UPDATE");
-        $accStmt->execute([':acc' => $targetAcc]);
-        $account = $accStmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$account) {
-            $pdo->rollBack();
-            sendResponse(false, "Account '{$targetAcc}' not found.", ['code' => 'ERR_ACCOUNT_NOT_FOUND'], 404);
-        }
-
-        if ($account['status'] !== 'ACTIVE') {
-            $pdo->rollBack();
-            sendResponse(false, "Account '{$targetAcc}' is {$account['status']}. Reversal cannot proceed.", ['code' => 'ERR_ACCOUNT_INACTIVE'], 400);
-        }
-
-        $newBalance = ((float) $account['balance']) + $amount;
-
-        // Update balance
-        $upd = $pdo->prepare("UPDATE accounts SET balance = :new_bal WHERE account_number = :acc");
-        $upd->execute([':new_bal' => $newBalance, ':acc' => $targetAcc]);
-
-        // Insert compensating ledger entry
-        $ledger = $pdo->prepare("
-            INSERT INTO ledger_entries (transaction_id, account_number, entry_type, amount, balance_after, description)
-            VALUES (:txn_id, :acc, 'CREDIT', :amount, :bal_after, :descr)
-        ");
-        $ledger->execute([
-            ':txn_id'    => $reversalTxnId,
-            ':acc'       => $targetAcc,
-            ':amount'    => $amount,
-            ':bal_after' => $newBalance,
-            ':descr'     => mb_substr("Reversal of WITHDRAWAL {$origTxnId} ({$reason})", 0, 255)
-        ]);
-
-        // Insert reversal transaction record
-        $insTxn = $pdo->prepare("
-            INSERT INTO transactions (transaction_id, transaction_type, from_account, to_account, amount, status, failure_reason, reverses_transaction_id)
-            VALUES (:txn_id, 'REVERSAL', NULL, :to_acc, :amount, 'SUCCESS', :reason, :rev_target)
-        ");
-        $insTxn->execute([
-            ':txn_id'     => $reversalTxnId,
-            ':to_acc'     => $targetAcc,
-            ':amount'     => $amount,
-            ':reason'     => mb_substr("Reversal of {$origTxnId}: {$reason}", 0, 255),
-            ':rev_target' => $origTxnId
-        ]);
-
-    } elseif ($type === 'TRANSFER') {
-        // Original: Debited from_account (sender) and Credited to_account (receiver).
-        // Reversal: Debit to_account (receiver) and Credit from_account (sender).
-        $origSender   = $origTxn['from_account'];
-        $origReceiver = $origTxn['to_account'];
-
-        // Sort accounts alphabetically to lock in strict order (deadlock prevention)
-        $ordered = [$origSender, $origReceiver];
-        sort($ordered, SORT_STRING);
-
-        $lockStmt = $pdo->prepare("SELECT account_number, balance, status FROM accounts WHERE account_number IN (?, ?) FOR UPDATE");
-        $lockStmt->execute($ordered);
-        $accounts = $lockStmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $accMap = [];
-        foreach ($accounts as $a) {
-            $accMap[$a['account_number']] = $a;
-        }
-
-        if (!isset($accMap[$origSender]) || !isset($accMap[$origReceiver])) {
-            $pdo->rollBack();
-            sendResponse(false, 'One or both accounts involved in this transfer no longer exist.', ['code' => 'ERR_ACCOUNT_NOT_FOUND'], 404);
-        }
-
-        if ($accMap[$origSender]['status'] !== 'ACTIVE' || $accMap[$origReceiver]['status'] !== 'ACTIVE') {
-            $pdo->rollBack();
-            sendResponse(false, 'One or both accounts are not ACTIVE. Reversal cannot proceed.', ['code' => 'ERR_ACCOUNT_INACTIVE'], 400);
-        }
-
-        $receiverBal = (float) $accMap[$origReceiver]['balance'];
-        if ($receiverBal < $amount) {
-            $pdo->rollBack();
-            $msg = "Cannot reverse transfer: Recipient account '{$origReceiver}' has insufficient balance (LKR " . number_format($receiverBal, 2) . ") to return LKR " . number_format($amount, 2) . ".";
-            logTransactionError($pdo, $origTxnId, 'ERR_INSUFFICIENT_FUNDS', $msg, $origSender, $origReceiver, $amount);
-            sendResponse(false, $msg, ['code' => 'ERR_INSUFFICIENT_FUNDS', 'recipient_balance' => $receiverBal], 422);
-        }
-
-        $newReceiverBal = $receiverBal - $amount;
-        $newSenderBal   = ((float) $accMap[$origSender]['balance']) + $amount;
-
-        // Update receiver (debit)
-        $updRec = $pdo->prepare("UPDATE accounts SET balance = :bal WHERE account_number = :acc");
-        $updRec->execute([':bal' => $newReceiverBal, ':acc' => $origReceiver]);
-
-        // Update sender (credit refund)
-        $updSend = $pdo->prepare("UPDATE accounts SET balance = :bal WHERE account_number = :acc");
-        $updSend->execute([':bal' => $newSenderBal, ':acc' => $origSender]);
-
-        // Insert receiver debit ledger entry
-        $recLedger = $pdo->prepare("
-            INSERT INTO ledger_entries (transaction_id, account_number, entry_type, amount, balance_after, description)
-            VALUES (:txn_id, :acc, 'DEBIT', :amount, :bal, :descr)
-        ");
-        $recLedger->execute([
-            ':txn_id' => $reversalTxnId,
-            ':acc'    => $origReceiver,
-            ':amount' => $amount,
-            ':bal'    => $newReceiverBal,
-            ':descr'  => mb_substr("Reversal debit for TRANSFER {$origTxnId} ({$reason})", 0, 255)
-        ]);
-
-        // Insert sender credit ledger entry
-        $sendLedger = $pdo->prepare("
-            INSERT INTO ledger_entries (transaction_id, account_number, entry_type, amount, balance_after, description)
-            VALUES (:txn_id, :acc, 'CREDIT', :amount, :bal, :descr)
-        ");
-        $sendLedger->execute([
-            ':txn_id' => $reversalTxnId,
-            ':acc'    => $origSender,
-            ':amount' => $amount,
-            ':bal'    => $newSenderBal,
-            ':descr'  => mb_substr("Reversal refund for TRANSFER {$origTxnId} ({$reason})", 0, 255)
-        ]);
-
-        // Insert reversal transaction record
-        $insTxn = $pdo->prepare("
-            INSERT INTO transactions (transaction_id, transaction_type, from_account, to_account, amount, status, failure_reason, reverses_transaction_id)
-            VALUES (:txn_id, 'REVERSAL', :from_acc, :to_acc, :amount, 'SUCCESS', :reason, :rev_target)
-        ");
-        $insTxn->execute([
-            ':txn_id'     => $reversalTxnId,
-            ':from_acc'   => $origReceiver,
-            ':to_acc'     => $origSender,
-            ':amount'     => $amount,
-            ':reason'     => mb_substr("Reversal of {$origTxnId}: {$reason}", 0, 255),
-            ':rev_target' => $origTxnId
-        ]);
-    } else {
-        $pdo->rollBack();
-        sendResponse(false, "Unsupported transaction type '{$type}' for reversal.", ['code' => 'ERR_UNSUPPORTED_TYPE'], 400);
-    }
-
-    // 6. Update Original Transaction to REVERSED status
-    $updOrig = $pdo->prepare("
-        UPDATE transactions
-        SET status = 'REVERSED',
-            failure_reason = SUBSTRING(CONCAT(COALESCE(failure_reason, ''), CASE WHEN failure_reason IS NULL OR failure_reason = '' THEN '' ELSE ' | ' END, 'Reversed by ', :rev_id, ' on ', NOW(), ' - Reason: ', :reason), 1, 255)
-        WHERE id = :id
-    ");
-    $updOrig->execute([
-        ':rev_id' => $reversalTxnId,
-        ':reason' => $reason,
-        ':id'     => $origTxn['id']
+    $stmt->execute([
+        $transactionId,
+        $accountNumber,
+        $entryType,
+        $amount,
+        $balance,
+        $description
     ]);
-
-    $pdo->commit();
-
-    sendResponse(true, "Transaction '{$origTxnId}' was successfully reversed.", [
-        'original_transaction_id' => $origTxnId,
-        'reversal_transaction_id' => $reversalTxnId,
-        'transaction_type'        => $type,
-        'amount'                  => $amount,
-        'reason'                  => $reason
-    ]);
-
-} catch (Throwable $e) {
-    if ($pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-    error_log("Reversal execution error: " . $e->getMessage());
-    logTransactionError($pdo, $origTxnId ?: null, 'ERR_SERVER', "Reversal failed: " . $e->getMessage());
-    sendResponse(false, 'Database or system error occurred while reversing transaction: ' . $e->getMessage(), ['code' => 'ERR_SERVER'], 500);
 }
+
+function reversalGenerateId(PDO $pdo): string
+{
+    if (function_exists('generateTransactionId')) {
+        return generateTransactionId($pdo);
+    }
+
+    return 'REV-' . strtoupper(bin2hex(random_bytes(8)));
+}
+
+/* 2. GET ACTIONS */
+
+if ($method === 'GET') {
+
+    /* 2A. ADMIN LIST REVERSAL REQUESTS */
+
+    if (isset($_GET['action']) && $_GET['action'] === 'list') {
+
+        if (!$isAdmin) {
+            sendResponse(false, 'Admin access required.', [], 403);
+        }
+
+        try {
+
+            $stmt = $pdo->query("
+                SELECT
+                    rr.*,
+                    t.transaction_type,
+                    t.amount,
+                    t.status AS transaction_status,
+                    t.from_account,
+                    t.to_account,
+                    t.account_number
+                FROM reversal_requests rr
+                INNER JOIN transactions t
+                    ON rr.transaction_id = t.transaction_id
+                ORDER BY rr.requested_at DESC
+            ");
+
+            $requests = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            sendResponse(
+                true,
+                'Reversal requests retrieved successfully.',
+                ['requests' => $requests]
+            );
+
+        } catch (Throwable $e) {
+
+            error_log('Reversal list error: ' . $e->getMessage());
+
+            sendResponse(false, 'Unable to retrieve reversal requests.', [], 500);
+        }
+    }
+
+    /* 2B. INSPECT TRANSACTION */
+
+    if (isset($_GET['transaction_id'])) {
+
+        if (!$isCustomer) {
+            sendResponse(false, 'Customer access required.', [], 403);
+        }
+
+        $transactionId = trim($_GET['transaction_id']);
+
+        if ($transactionId === '') {
+            sendResponse(false, 'Transaction ID is required.', [], 400);
+        }
+
+        try {
+
+            $stmt = $pdo->prepare("
+                SELECT *
+                FROM transactions
+                WHERE transaction_id = ?
+                LIMIT 1
+            ");
+
+            $stmt->execute([$transactionId]);
+
+            $txn = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$txn) {
+                sendResponse(false, 'Transaction not found.', [], 404);
+            }
+
+            $accountNumber = reversalCustomerAccountNumber(
+                $pdo,
+                (int)$_SESSION['customer_account_id']
+            );
+
+            if (
+                !$accountNumber ||
+                !reversalGetCustomerOwnership($pdo, $txn, $accountNumber)
+            ) {
+                sendResponse(
+                    false,
+                    'You cannot inspect this transaction.',
+                    [],
+                    403
+                );
+            }
+
+            $eligible = true;
+            $reason = null;
+
+            if (
+                $txn['status'] !== 'SUCCESS' ||
+                !in_array(
+                    $txn['transaction_type'],
+                    ['DEPOSIT', 'WITHDRAWAL', 'TRANSFER'],
+                    true
+                )
+            ) {
+                $eligible = false;
+                $reason = 'This transaction is not eligible for reversal.';
+            }
+
+            if ($eligible && !reversalCheckLedger($pdo, $txn)) {
+                $eligible = false;
+                $reason = 'Original ledger entries are incomplete or inconsistent.';
+            }
+
+            $check = $pdo->prepare("
+                SELECT id
+                FROM reversal_requests
+                WHERE transaction_id = ?
+                LIMIT 1
+            ");
+
+            $check->execute([$transactionId]);
+
+            if ($check->fetch()) {
+                $eligible = false;
+                $reason = 'A reversal request already exists.';
+            }
+
+            sendResponse(
+                true,
+                'Transaction details retrieved successfully.',
+                [
+                    'transaction' => $txn,
+                    'eligible' => $eligible,
+                    'ineligibility_reason' => $reason
+                ]
+            );
+
+        } catch (Throwable $e) {
+
+            error_log('Transaction inspection error: ' . $e->getMessage());
+
+            sendResponse(false, 'Unable to inspect transaction.', [], 500);
+        }
+    }
+
+    sendResponse(false, 'Invalid GET request.', [], 400);
+}
+
+/* 3. POST ACTIONS */
+
+if ($method === 'POST') {
+
+    $rawInput = file_get_contents('php://input');
+    $data = json_decode($rawInput, true);
+
+    if (!is_array($data)) {
+        $data = [];
+    }
+
+    $action = trim((string)($data['action'] ?? ''));
+
+    /* 3A. CUSTOMER REQUEST */
+
+    if ($action === 'request') {
+
+        if (!$isCustomer) {
+            sendResponse(false, 'Customer access required.', [], 403);
+        }
+
+        $transactionId = trim($data['transaction_id'] ?? '');
+        $reason = trim($data['reason'] ?? '');
+
+        if ($transactionId === '' || strlen($reason) < 3) {
+            sendResponse(false, 'Transaction ID and a reason of at least 3 characters are required.', [], 400);
+        }
+
+        if (strlen($reason) > 255) {
+            sendResponse(false, 'Reason cannot exceed 255 characters.', [], 400);
+        }
+
+        $customerAccountId = (int)$_SESSION['customer_account_id'];
+
+        try {
+
+            $pdo->beginTransaction();
+
+            $stmt = $pdo->prepare("
+                SELECT *
+                FROM transactions
+                WHERE transaction_id = ?
+                FOR UPDATE
+            ");
+
+            $stmt->execute([$transactionId]);
+
+            $txn = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$txn) {
+                throw new Exception('Transaction not found.');
+            }
+
+            if (
+                $txn['status'] !== 'SUCCESS' ||
+                !in_array(
+                    $txn['transaction_type'],
+                    ['DEPOSIT', 'WITHDRAWAL', 'TRANSFER'],
+                    true
+                )
+            ) {
+                throw new Exception('This transaction is not eligible for reversal.');
+            }
+
+            $accountNumber = reversalCustomerAccountNumber(
+                $pdo,
+                $customerAccountId
+            );
+
+            if (
+                !$accountNumber ||
+                !reversalGetCustomerOwnership($pdo, $txn, $accountNumber)
+            ) {
+                throw new Exception('You cannot request reversal for this transaction.');
+            }
+
+            if (!reversalCheckLedger($pdo, $txn)) {
+                throw new Exception('Original ledger entries are incomplete or inconsistent.');
+            }
+
+            $check = $pdo->prepare("
+                SELECT id
+                FROM reversal_requests
+                WHERE transaction_id = ?
+                LIMIT 1
+                FOR UPDATE
+            ");
+
+            $check->execute([$transactionId]);
+
+            if ($check->fetch()) {
+                throw new Exception('A reversal request already exists for this transaction.');
+            }
+
+            $insert = $pdo->prepare("
+                INSERT INTO reversal_requests
+                (
+                    transaction_id,
+                    customer_account_id,
+                    reason,
+                    request_status
+                )
+                VALUES (?, ?, ?, 'PENDING')
+            ");
+
+            $insert->execute([
+                $transactionId,
+                $customerAccountId,
+                $reason
+            ]);
+
+            $requestId = (int)$pdo->lastInsertId();
+
+            $pdo->commit();
+
+            sendResponse(
+                true,
+                'Reversal request submitted successfully. Waiting for admin approval.',
+                [
+                    'request_id' => $requestId,
+                    'transaction_id' => $transactionId,
+                    'request_status' => 'PENDING'
+                ]
+            );
+
+        } catch (Throwable $e) {
+
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            error_log('Reversal request error: ' . $e->getMessage());
+
+            sendResponse(false, $e->getMessage(), [], 400);
+        }
+    }
+
+    /* 3B. ADMIN APPROVE / REJECT */
+
+    if ($action === 'approve' || $action === 'reject') {
+
+        if (!$isAdmin) {
+            sendResponse(false, 'Admin access required.', [], 403);
+        }
+
+        $requestId = (int)($data['request_id'] ?? 0);
+        $adminNote = trim($data['admin_note'] ?? '');
+        $adminId = (int)$_SESSION['admin_id'];
+
+        if ($requestId <= 0) {
+            sendResponse(false, 'Valid request ID is required.', [], 400);
+        }
+
+        if (strlen($adminNote) > 255) {
+            sendResponse(false, 'Admin note cannot exceed 255 characters.', [], 400);
+        }
+
+        try {
+
+            $pdo->beginTransaction();
+
+            $stmt = $pdo->prepare("
+                SELECT *
+                FROM reversal_requests
+                WHERE id = ?
+                FOR UPDATE
+            ");
+
+            $stmt->execute([$requestId]);
+
+            $request = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$request) {
+                throw new Exception('Reversal request not found.');
+            }
+
+            if ($request['request_status'] !== 'PENDING') {
+                throw new Exception('This request has already been reviewed.');
+            }
+
+            /* ADMIN REJECT */
+
+            if ($action === 'reject') {
+
+                $stmt = $pdo->prepare("
+                    UPDATE reversal_requests
+                    SET
+                        request_status = 'REJECTED',
+                        admin_id = ?,
+                        admin_note = ?,
+                        reviewed_at = NOW()
+                    WHERE id = ?
+                      AND request_status = 'PENDING'
+                ");
+
+                $stmt->execute([
+                    $adminId,
+                    $adminNote,
+                    $requestId
+                ]);
+
+                if ($stmt->rowCount() !== 1) {
+                    throw new Exception('Unable to reject this request.');
+                }
+
+                $pdo->commit();
+
+                sendResponse(
+                    true,
+                    'Reversal request rejected successfully.',
+                    ['request_status' => 'REJECTED']
+                );
+            }
+
+            /* ADMIN APPROVE */
+
+            $stmt = $pdo->prepare("
+                SELECT *
+                FROM transactions
+                WHERE transaction_id = ?
+                FOR UPDATE
+            ");
+
+            $stmt->execute([$request['transaction_id']]);
+
+            $txn = $stmt->fetch(PDO::FETCH_ASSOC);
+
+            if (!$txn || $txn['status'] !== 'SUCCESS') {
+                throw new Exception('Original transaction is no longer eligible.');
+            }
+
+            if (!in_array(
+                $txn['transaction_type'],
+                ['DEPOSIT', 'WITHDRAWAL', 'TRANSFER'],
+                true
+            )) {
+                throw new Exception('Invalid original transaction type.');
+            }
+
+            if (!reversalCheckLedger($pdo, $txn)) {
+                throw new Exception('Original ledger entries are incomplete or inconsistent.');
+            }
+
+            $type = $txn['transaction_type'];
+            $amount = (float)$txn['amount'];
+
+            $accountsToLock = [];
+
+            if ($type === 'DEPOSIT') {
+                $accountsToLock[] = $txn['to_account'] ?: $txn['account_number'];
+            }
+
+            if ($type === 'WITHDRAWAL') {
+                $accountsToLock[] = $txn['from_account'] ?: $txn['account_number'];
+            }
+
+            if ($type === 'TRANSFER') {
+                $accountsToLock[] = $txn['from_account'];
+                $accountsToLock[] = $txn['to_account'];
+            }
+
+            $accountsToLock = array_unique($accountsToLock);
+            sort($accountsToLock);
+
+            $lockedAccounts = [];
+
+            foreach ($accountsToLock as $accountNumber) {
+
+                $account = reversalGetAccount(
+                    $pdo,
+                    $accountNumber,
+                    true
+                );
+
+                if (!$account || $account['status'] !== 'ACTIVE') {
+                    throw new Exception('An account involved in this transaction is unavailable.');
+                }
+
+                $lockedAccounts[$accountNumber] = $account;
+            }
+
+            /* Create reversal transaction FIRST for ledger FK */
+
+            $reversalId = reversalGenerateId($pdo);
+
+            $fromAccount = null;
+            $toAccount = null;
+            $accountNumber = null;
+
+            if ($type === 'DEPOSIT') {
+                $accountNumber = $txn['to_account'] ?: $txn['account_number'];
+            } elseif ($type === 'WITHDRAWAL') {
+                $accountNumber = $txn['from_account'] ?: $txn['account_number'];
+            } else {
+                $fromAccount = $txn['to_account'];
+                $toAccount = $txn['from_account'];
+            }
+
+            $stmt = $pdo->prepare("
+                INSERT INTO transactions
+(
+    transaction_id,
+    transaction_type,
+    from_account,
+    to_account,
+    account_number,
+    amount,
+    status,
+    reverses_transaction_id
+)
+VALUES (?, 'REVERSAL', ?, ?, ?, ?, 'SUCCESS', ?)
+            ");
+
+           $stmt->execute([
+    $reversalId,
+    $fromAccount,
+    $toAccount,
+    $accountNumber,
+    $amount,
+    $txn['transaction_id']
+]);
+            /* Reverse DEPOSIT */
+
+            if ($type === 'DEPOSIT') {
+
+                $account = $lockedAccounts[$accountNumber];
+
+                $newBalance = (float)$account['balance'] - $amount;
+
+                if ($newBalance < 0) {
+                    throw new Exception('Insufficient balance to reverse this deposit.');
+                }
+
+                $stmt = $pdo->prepare("
+                    UPDATE accounts
+                    SET balance = ?
+                    WHERE account_number = ?
+                ");
+
+                $stmt->execute([$newBalance, $accountNumber]);
+
+                reversalAddLedger(
+                    $pdo,
+                    $reversalId,
+                    $accountNumber,
+                    'DEBIT',
+                    $amount,
+                    $newBalance,
+                    'Reversal of deposit ' . $txn['transaction_id']
+                );
+            }
+
+            /* Reverse WITHDRAWAL */
+
+            if ($type === 'WITHDRAWAL') {
+
+                $account = $lockedAccounts[$accountNumber];
+
+                $newBalance = (float)$account['balance'] + $amount;
+
+                $stmt = $pdo->prepare("
+                    UPDATE accounts
+                    SET balance = ?
+                    WHERE account_number = ?
+                ");
+
+                $stmt->execute([$newBalance, $accountNumber]);
+
+                reversalAddLedger(
+                    $pdo,
+                    $reversalId,
+                    $accountNumber,
+                    'CREDIT',
+                    $amount,
+                    $newBalance,
+                    'Reversal of withdrawal ' . $txn['transaction_id']
+                );
+            }
+
+            /* Reverse TRANSFER */
+
+            if ($type === 'TRANSFER') {
+
+                $receiver = $txn['to_account'];
+                $sender = $txn['from_account'];
+
+                $receiverBalance =
+                    (float)$lockedAccounts[$receiver]['balance'] - $amount;
+
+                if ($receiverBalance < 0) {
+                    throw new Exception('Receiver has insufficient funds for transfer reversal.');
+                }
+
+                $senderBalance =
+                    (float)$lockedAccounts[$sender]['balance'] + $amount;
+
+                $stmt = $pdo->prepare("
+                    UPDATE accounts
+                    SET balance = ?
+                    WHERE account_number = ?
+                ");
+
+                $stmt->execute([$receiverBalance, $receiver]);
+
+                $stmt->execute([$senderBalance, $sender]);
+
+                reversalAddLedger(
+                    $pdo,
+                    $reversalId,
+                    $receiver,
+                    'DEBIT',
+                    $amount,
+                    $receiverBalance,
+                    'Reversal of transfer ' . $txn['transaction_id']
+                );
+
+                reversalAddLedger(
+                    $pdo,
+                    $reversalId,
+                    $sender,
+                    'CREDIT',
+                    $amount,
+                    $senderBalance,
+                    'Reversal of transfer ' . $txn['transaction_id']
+                );
+            }
+
+            /* Update original transaction */
+
+            $stmt = $pdo->prepare("
+                UPDATE transactions
+                SET status = 'REVERSED'
+                WHERE transaction_id = ?
+                  AND status = 'SUCCESS'
+            ");
+
+            $stmt->execute([$txn['transaction_id']]);
+
+            if ($stmt->rowCount() !== 1) {
+                throw new Exception('Unable to update original transaction.');
+            }
+
+            /* Approve reversal request */
+
+            $stmt = $pdo->prepare("
+                UPDATE reversal_requests
+                SET
+                    request_status = 'APPROVED',
+                    admin_id = ?,
+                    admin_note = ?,
+                    reviewed_at = NOW()
+                WHERE id = ?
+                  AND request_status = 'PENDING'
+            ");
+
+            $stmt->execute([
+                $adminId,
+                $adminNote,
+                $requestId
+            ]);
+
+            if ($stmt->rowCount() !== 1) {
+                throw new Exception('Unable to approve reversal request.');
+            }
+
+            $pdo->commit();
+
+            sendResponse(
+                true,
+                'Reversal approved and transaction reversed successfully.',
+                [
+                    'request_status' => 'APPROVED',
+                    'original_transaction_id' => $txn['transaction_id'],
+                    'reversal_transaction_id' => $reversalId
+                ]
+            );
+
+        } catch (Throwable $e) {
+
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+
+            error_log('Reversal review error: ' . $e->getMessage());
+
+            sendResponse(false, $e->getMessage(), [], 400);
+        }
+    }
+
+    sendResponse(
+        false,
+        'Invalid action. Received: ' . ($action ?: 'EMPTY'),
+        ['received_action' => $action],
+        400
+    );
+}
+
+
+   //4. INVALID METHOD
+
+sendResponse(false, 'Method not allowed.', [], 405);

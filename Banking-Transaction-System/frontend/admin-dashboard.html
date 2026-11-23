@@ -286,59 +286,194 @@
         </div>
 
 
-        <!-- TRANSACTION REVERSAL -->
+        
+<!-- TRANSACTION REVERSAL REQUESTS -->
 
-        <div class="content-card mb-4" id="transactionReversal">
+<div class="content-card mb-4" id="transactionReversal">
 
-            <div class="d-flex justify-content-between align-items-center mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
 
-                <h5 class="section-heading mb-0">
-                    <i class="bi bi-arrow-counterclockwise text-primary me-2"></i>
-                    Transaction Reversal
+        <div>
+            <h5 class="section-heading mb-1">
+                <i class="bi bi-arrow-counterclockwise text-primary me-2"></i>
+                Customer Reversal Requests
+            </h5>
+
+            <p class="text-muted small mb-0">
+                Review customer requests and approve or reject them.
+            </p>
+        </div>
+
+        <div class="d-flex gap-2 align-items-center">
+
+            <span class="badge bg-warning text-dark" id="pendingReversalCount">
+                0 Pending
+            </span>
+
+            <button class="refresh-btn" id="refreshReversalRequests">
+                <i class="bi bi-arrow-clockwise me-1"></i>
+                Refresh
+            </button>
+
+        </div>
+
+    </div>
+
+    <div id="reversalPageMessage" class="alert d-none" role="alert"></div>
+
+    <div class="table-responsive">
+
+        <table class="table table-hover align-middle">
+
+            <thead>
+                <tr>
+                    <th>Request ID</th>
+                    <th>Transaction ID</th>
+                    <th>Customer Account</th>
+                    <th>Type</th>
+                    <th>Amount</th>
+                    <th>Reason</th>
+                    <th>Requested Date</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody id="adminReversalRequests">
+
+                <tr>
+                    <td colspan="9" class="text-center text-muted py-4">
+                        Loading reversal requests...
+                    </td>
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+
+<!-- REVERSAL REVIEW MODAL -->
+
+<div class="modal fade" id="adminReversalModal" tabindex="-1"
+     aria-labelledby="adminReversalModalLabel" aria-hidden="true">
+
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+
+                <h5 class="modal-title" id="adminReversalModalLabel">
+                    Review Reversal Request
                 </h5>
 
-                <span class="badge bg-warning text-dark">
-                    Admin Only
-                </span>
+                <button type="button" class="btn-close"
+                        data-bs-dismiss="modal" aria-label="Close"></button>
 
             </div>
 
-            <p class="text-muted">
-                Review eligible transactions and reverse them when necessary.
-                Original transaction records must be preserved.
-            </p>
+            <div class="modal-body">
 
-            <div class="table-responsive">
+                <div id="adminReversalModalMessage"
+                     class="alert d-none"></div>
 
-                <table class="table table-hover">
+                <div class="row g-3 mb-3">
 
-                    <thead>
-                        <tr>
-                            <th>Transaction ID</th>
-                            <th>Transaction Type</th>
-                            <th>Account Number</th>
-                            <th>Amount</th>
-                            <th>Date</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
+                    <div class="col-md-6">
+                        <label class="form-label text-muted">Request ID</label>
+                        <div class="fw-semibold" id="reviewRequestId">-</div>
+                    </div>
 
-                    <tbody id="adminReversalTransactions">
+                    <div class="col-md-6">
+                        <label class="form-label text-muted">Transaction ID</label>
+                        <div class="fw-semibold" id="reviewTransactionId">-</div>
+                    </div>
 
-                        <tr>
-                            <td colspan="7" class="empty-message">
-                                Reversal records will appear here.
-                            </td>
-                        </tr>
+                    <div class="col-md-6">
+                        <label class="form-label text-muted">Customer Account</label>
+                        <div class="fw-semibold" id="reviewCustomerAccount">-</div>
+                    </div>
 
-                    </tbody>
+                    <div class="col-md-6">
+                        <label class="form-label text-muted">Transaction Type</label>
+                        <div class="fw-semibold" id="reviewTransactionType">-</div>
+                    </div>
 
-                </table>
+                    <div class="col-md-6">
+                        <label class="form-label text-muted">Amount</label>
+                        <div class="fw-semibold" id="reviewAmount">-</div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label class="form-label text-muted">Current Status</label>
+                        <div id="reviewStatus">-</div>
+                    </div>
+
+                    <div class="col-12">
+                        <label class="form-label text-muted">Customer Reason</label>
+                        <div class="border rounded p-3 bg-light"
+                             id="reviewCustomerReason">-</div>
+                    </div>
+
+                </div>
+
+                <hr>
+
+                <label for="adminReversalNote" class="form-label">
+                    Admin Note <span class="text-muted">(Optional)</span>
+                </label>
+
+                <textarea
+                    class="form-control"
+                    id="adminReversalNote"
+                    rows="3"
+                    maxlength="255"
+                    placeholder="Enter a note about your decision..."></textarea>
+
+                <small class="text-muted">
+                    Maximum 255 characters.
+                </small>
+
+                <div class="alert alert-warning mt-3 mb-0">
+                    <i class="bi bi-exclamation-triangle me-2"></i>
+                    Approving this request will reverse the original transaction
+                    and update the affected account balances. This action should
+                    only be taken after careful review.
+                </div>
+
+            </div>
+
+            <div class="modal-footer">
+
+                <button type="button" class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+                    Close
+                </button>
+
+                <button type="button" class="btn btn-danger"
+                        id="rejectReversalBtn">
+                    <i class="bi bi-x-circle me-1"></i>
+                    Reject
+                </button>
+
+                <button type="button" class="btn btn-success"
+                        id="approveReversalBtn">
+                    <i class="bi bi-check-circle me-1"></i>
+                    Approve
+                </button>
 
             </div>
 
         </div>
+
+    </div>
+
+</div>
+
 
 
         <!-- FOOTER -->
@@ -352,7 +487,10 @@
 
     <!-- JAVASCRIPT -->
 
-    <script src="js/admin.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<script src="js/admin.js"></script>
+<script src="js/admin-reversal.js"></script>
 
 </body>
 </html>
