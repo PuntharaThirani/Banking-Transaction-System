@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Transaction History & Statements | SecureBank</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <style>
+        :root {
+            --primary: #1765b5;
+            --primary-dark: #125396;
+            --dark: #142c50;
+            --background: #f4f7fc;
+            --text: #26364d;
+            --muted: #7b8798;
+            --border: #e7edf5;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--background);
+            color: var(--text);
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 250px;
+            height: 100vh;
+            position: fixed;
+            top: 0;
+            left: 0;
+            background: #102f63;
+            color: #fff;
+            padding: 27px 18px;
+            z-index: 1000;
+            transition: 0.3s;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 21px;
+            font-weight: 800;
+            padding: 0 10px;
+            margin-bottom: 45px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.15);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 11px;
+            font-size: 21px;
+        }
+
+        .menu-label {
+            color: #9db8dd;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.3px;
+            padding: 0 12px;
+            margin-bottom: 13px;
+        }
+
+        .sidebar-menu {
+            list-style: none;
+            padding: 0;
+        }
+
+        .sidebar-menu li {
+            margin-bottom: 7px;
+        }
+
+        .sidebar-menu a {
+            display: flex;
+            align-items: center;
+            gap: 13px;
+            padding: 13px 14px;
+            color: #d2e0f4;
+            font-size: 13px;
+            font-weight: 500;
+            text-decoration: none;
+            border-radius: 9px;
+            transition: 0.2s;
+        }
+
+        .sidebar-menu a:hover,
+        .sidebar-menu a.active {
+            background: #1c65ae;
+            color: #fff;
+        }
+
+        .sidebar-menu a i {
+            font-size: 17px;
+        }
+
+        .sidebar-bottom {
+            position: absolute;
+            bottom: 25px;
+            left: 18px;
+            right: 18px;
+        }
+
+        .sidebar-bottom a {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            padding: 13px;
+            color: #d2e0f4;
+            text-decoration: none;
+            font-size: 13px;
+            border-radius: 9px;
+        }
+
+        .sidebar-bottom a:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        /* MAIN CONTENT */
+        .main-content {
+            margin-left: 250px;
+            min-height: 100vh;
+        }
+
+        .topbar {
+            height: 75px;
+            background: #fff;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 35px;
+        }
+
+        .topbar h5 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .profile-icon {
+            width: 38px;
+            height: 38px;
+            background: #e8f1ff;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            font-size: 17px;
+        }
+
+        .profile-name {
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .profile-role {
+            color: var(--muted);
+            font-size: 10px;
+            margin-top: 3px;
+        }
+
+        .page-content {
+            padding: 30px 35px;
+        }
+
+        /* CARDS & PANELS */
+        .content-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 13px;
+            padding: 24px;
+            margin-bottom: 25px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.02);
+        }
+
+        .account-overview-strip {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            background: linear-gradient(115deg, #102f63, #1c65ae);
+            color: white;
+            padding: 20px 24px;
+            border-radius: 13px;
+            margin-bottom: 25px;
+        }
+
+        .account-overview-strip .acc-label {
+            font-size: 11px;
+            color: #d5e8ff;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .account-overview-strip .acc-value {
+            font-size: 20px;
+            font-weight: 700;
+            margin-top: 3px;
+        }
+
+        /* METRIC STATS */
+        .metric-card {
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 16px 18px;
+            transition: 0.2s;
+        }
+
+        .metric-card:hover {
+            box-shadow: 0 4px 14px rgba(0,0,0,0.05);
+        }
+
+        .metric-label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+        }
+
+        .metric-value {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--dark);
+            margin-top: 5px;
+        }
+
+        /* TABS */
+        .nav-tabs-custom {
+            border-bottom: 2px solid var(--border);
+            gap: 10px;
+            margin-bottom: 22px;
+        }
+
+        .nav-tabs-custom .nav-link {
+            border: none;
+            padding: 10px 20px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--muted);
+            border-bottom: 3px solid transparent;
+            border-radius: 0;
+            background: transparent;
+        }
+
+        .nav-tabs-custom .nav-link.active {
+            color: var(--primary);
+            border-bottom-color: var(--primary);
+            background: transparent;
+        }
+
+        /* TABLE */
+        .table-responsive {
+            border-radius: 8px;
+            overflow-x: auto;
+        }
+
+        .table-custom {
+            margin-bottom: 0;
+            vertical-align: middle;
+            font-size: 12px;
+        }
+
+        .table-custom thead th {
+            background: #f8faff;
+            color: #65758c;
+            font-weight: 700;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            padding: 13px 14px;
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+        }
+
+        .table-custom tbody td {
+            padding: 14px;
+            border-bottom: 1px solid #f0f4f9;
+        }
+
+        .table-custom tbody tr:hover {
+            background-color: #fcfdff;
+            cursor: pointer;
+        }
+
+        /* BADGES */
+        .badge-type {
+            padding: 5px 10px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* MODAL */
+        .txn-modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(16, 47, 99, 0.6);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .txn-modal {
+            background: #fff;
+            border-radius: 14px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 14px 38px rgba(20, 45, 90, 0.25);
+            overflow: hidden;
+            animation: modalFadeIn 0.2s ease;
+        }
+
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .txn-modal-header {
+            padding: 18px 24px;
+            background: #f8faff;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .txn-modal-body {
+            padding: 24px;
+            max-height: 75vh;
+            overflow-y: auto;
+        }
+
+        .txn-modal-footer {
+            padding: 16px 24px;
+            background: #f8faff;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+
+        .receipt-table {
+            width: 100%;
+            font-size: 12px;
+        }
+
+        .receipt-table tr td {
+            padding: 8px 0;
+            border-bottom: 1px solid #f2f5f9;
+        }
+
+        .receipt-table tr td:first-child {
+            color: var(--muted);
+            font-weight: 500;
+            width: 40%;
+        }
+
+        .receipt-table tr td:last-child {
+            font-weight: 700;
+            text-align: right;
+            word-break: break-all;
+        }
+
+        /* TOAST */
+        .txn-toast-container {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 3000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 360px;
+        }
+
+        .txn-toast {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: 9px;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+            box-shadow: 0 6px 18px rgba(0,0,0,0.15);
+            transition: opacity 0.25s;
+        }
+
+        .txn-toast-success { background: #07845a; }
+        .txn-toast-error { background: #c0392b; }
+        .txn-toast-info { background: #102f63; }
+        .txn-toast-warning { background: #b27b00; }
+        .txn-toast-close { background: none; border: none; color: #fff; font-size: 16px; cursor: pointer; }
+
+        #menuToggle {
+            display: none;
+            border: none;
+            background: transparent;
+            font-size: 23px;
+            color: var(--dark);
+        }
+
+        @media (max-width: 768px) {
+            .sidebar { left: -260px; }
+            .sidebar.show { left: 0; }
+            .main-content { margin-left: 0; }
+            .topbar { padding: 0 18px; }
+            #menuToggle { display: block; }
+            .page-content { padding: 20px 16px; }
+        }
+
+        /* PRINT STYLES */
+        @media print {
+            .sidebar, .topbar, .filter-strip, .nav-tabs-custom, .sidebar-bottom, .btn, .copy-id-btn, #menuToggle {
+                display: none !important;
+            }
+            .main-content {
+                margin-left: 0 !important;
+            }
+            .page-content {
+                padding: 0 !important;
+            }
+            .content-card {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <div class="brand-icon"><i class="bi bi-bank2"></i></div>
+            SecureBank
+        </div>
+
+        <div class="menu-label">CUSTOMER MENU</div>
+
+        <ul class="sidebar-menu">
+            <li><a href="customer-dashboard.html"><i class="bi bi-grid"></i> Dashboard</a></li>
+            <li><a href="customer-profile.html"><i class="bi bi-person-circle"></i> My Account</a></li>
+            <li><a href="customer-transactions.html" class="active"><i class="bi bi-clock-history"></i> Transaction History</a></li>
+            <li><a href="deposit.html"><i class="bi bi-plus-circle"></i> Deposit</a></li>
+            <li><a href="withdraw.html"><i class="bi bi-dash-circle"></i> Withdraw</a></li>
+            <li><a href="customer-transfer.html"><i class="bi bi-arrow-left-right"></i> Fund Transfer</a></li>
+        </ul>
+
+        <div class="sidebar-bottom">
+            <a href="customer-login.html" id="logoutButton"><i class="bi bi-box-arrow-right"></i> Logout</a>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        <!-- TOPBAR -->
+        <header class="topbar">
+            <div class="d-flex align-items-center gap-3">
+                <button id="menuToggle" aria-label="Toggle menu"><i class="bi bi-list"></i></button>
+                <h5>Transaction History & Statements</h5>
+            </div>
+
+            <div class="profile">
+                <div class="profile-icon"><i class="bi bi-person-fill"></i></div>
+                <div>
+                    <div class="profile-name" id="customerNameTop">Customer</div>
+                    <div class="profile-role" id="customerAccountBadge">Customer Account</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- PAGE CONTENT -->
+        <section class="page-content">
+
+            <!-- ACCOUNT OVERVIEW STRIP -->
+            <div class="account-overview-strip">
+                <div>
+                    <div class="acc-label">Account Number</div>
+                    <div class="acc-value" id="accountNumberDisplay">Loading...</div>
+                </div>
+                <div>
+                    <div class="acc-label">Account Type</div>
+                    <div class="acc-value" id="accountTypeDisplay">Loading...</div>
+                </div>
+                <div>
+                    <div class="acc-label">Available Balance</div>
+                    <div class="acc-value" id="accountBalanceDisplay">LKR --</div>
+                </div>
+            </div>
+
+            <!-- TABS NAVIGATION -->
+            <ul class="nav nav-tabs nav-tabs-custom" id="txnHistoryTabs" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active" id="history-tab" data-bs-toggle="tab" data-bs-target="#historyTabContent" type="button" role="tab">
+                        <i class="bi bi-clock-history me-1"></i> Transaction History
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link" id="statement-tab" data-bs-toggle="tab" data-bs-target="#statementTabContent" type="button" role="tab">
+                        <i class="bi bi-file-earmark-text me-1"></i> Account Statement
+                    </button>
+                </li>
+            </ul>
+
+            <div class="tab-content" id="txnTabContent">
+
+                <!-- TAB 1: TRANSACTION HISTORY -->
+                <div class="tab-pane fade show active" id="historyTabContent" role="tabpanel">
+
+                    <!-- SUMMARY METRICS -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-lg-3">
+                            <div class="metric-card">
+                                <div class="metric-label">Total Transactions</div>
+                                <div class="metric-value" id="summaryTotalCount">0</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <div class="metric-card">
+                                <div class="metric-label">Total Inflow (Credits)</div>
+                                <div class="metric-value text-success" id="summaryTotalInflow">LKR 0.00</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <div class="metric-card">
+                                <div class="metric-label">Total Outflow (Debits)</div>
+                                <div class="metric-value text-danger" id="summaryTotalOutflow">LKR 0.00</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <div class="metric-card">
+                                <div class="metric-label">Net Flow</div>
+                                <div class="metric-value" id="summaryNetFlow">LKR 0.00</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- FILTER & SEARCH PANEL -->
+                    <div class="content-card filter-strip mb-4">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-muted" for="historySearchInput">Search</label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" id="historySearchInput" class="form-control" placeholder="Txn ID, Account, Reason..." />
+                                </div>
+                            </div>
+
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-semibold text-muted" for="historyTypeFilter">Type</label>
+                                <select id="historyTypeFilter" class="form-select form-select-sm">
+                                    <option value="ALL">All Types</option>
+                                    <option value="DEPOSIT">Deposit</option>
+                                    <option value="WITHDRAWAL">Withdrawal</option>
+                                    <option value="TRANSFER">Transfer</option>
+                                    <option value="REVERSAL">Reversal</option>
+                                </select>
+                            </div>
+
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-semibold text-muted" for="historyStatusFilter">Status</label>
+                                <select id="historyStatusFilter" class="form-select form-select-sm">
+                                    <option value="ALL">All Statuses</option>
+                                    <option value="SUCCESS">Success</option>
+                                    <option value="REVERSED">Reversed</option>
+                                    <option value="FAILED">Failed</option>
+                                    <option value="ROLLED_BACK">Rolled Back</option>
+                                </select>
+                            </div>
+
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-semibold text-muted" for="historyFromDate">From Date</label>
+                                <input type="date" id="historyFromDate" class="form-control form-control-sm" />
+                            </div>
+
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small fw-semibold text-muted" for="historyToDate">To Date</label>
+                                <input type="date" id="historyToDate" class="form-control form-control-sm" />
+                            </div>
+
+                            <div class="col-12 col-md-1 d-flex gap-1 justify-content-end">
+                                <button type="button" id="historyResetBtn" class="btn btn-outline-secondary btn-sm w-100" title="Reset Filters">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                </button>
+                                <button type="button" id="historyRefreshBtn" class="btn btn-primary btn-sm w-100" title="Refresh">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top">
+                            <span class="small text-muted" id="filteredCountText">Loading transactions...</span>
+                            <div class="d-flex align-items-center gap-2">
+                                <select id="historySortSelect" class="form-select form-select-sm" style="width: auto;">
+                                    <option value="desc">Newest First</option>
+                                    <option value="asc">Oldest First</option>
+                                </select>
+                                <button type="button" id="historyExportCsvBtn" class="btn btn-sm btn-outline-success">
+                                    <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export CSV
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TRANSACTIONS TABLE -->
+                    <div class="content-card p-0 overflow-hidden">
+                        <div id="historyLoadingIndicator" class="text-center py-4" style="display: none;">
+                            <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                            <span class="ms-2 small text-muted">Loading transactions...</span>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-custom">
+                                <thead>
+                                    <tr>
+                                        <th>Transaction ID</th>
+                                        <th>Type</th>
+                                        <th>Flow / Counterparty</th>
+                                        <th>Date & Time</th>
+                                        <th>Amount</th>
+                                        <th>Balance After</th>
+                                        <th>Status</th>
+                                        <th class="text-end">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="historyTableBody">
+                                    <tr>
+                                        <td colspan="8" class="text-center text-muted py-4">
+                                            Loading transaction history...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- EMPTY STATE -->
+                        <div id="historyEmptyState" class="text-center py-5 px-3" style="display: none;">
+                            <i class="bi bi-journal-x fs-1 text-muted d-block mb-2"></i>
+                            <h6 class="fw-bold text-dark">No transactions found</h6>
+                            <p class="text-muted small mb-0">No transaction records matched your search or filter criteria.</p>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- TAB 2: ACCOUNT STATEMENT -->
+                <div class="tab-pane fade" id="statementTabContent" role="tabpanel">
+
+                    <!-- STATEMENT FILTER & GENERATE BAR -->
+                    <div class="content-card mb-4 filter-strip">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <div>
+                                <h6 class="fw-bold mb-1 text-dark">Statement Period Selection</h6>
+                                <p class="text-muted small mb-0">Select a pre-set range or custom dates to generate your official banking statement.</p>
+                            </div>
+                            <!-- PRESETS -->
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary stmt-preset-chip active" data-preset="this-month">This Month</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary stmt-preset-chip" data-preset="last-30">Last 30 Days</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary stmt-preset-chip" data-preset="last-month">Last Month</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary stmt-preset-chip" data-preset="ytd">Year to Date</button>
+                            </div>
+                        </div>
+
+                        <div class="row g-3 align-items-end pt-2 border-top">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-muted" for="stmtFromDate">From Date</label>
+                                <input type="date" id="stmtFromDate" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold text-muted" for="stmtToDate">To Date</label>
+                                <input type="date" id="stmtToDate" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <button type="button" id="stmtGenerateBtn" class="btn btn-sm btn-primary w-100">
+                                    <i class="bi bi-file-earmark-check me-1"></i> Generate Statement
+                                </button>
+                            </div>
+                            <div class="col-md-3 d-flex gap-2 justify-content-end">
+                                <button type="button" id="stmtPrintBtn" class="btn btn-sm btn-outline-dark w-100" title="Print Statement">
+                                    <i class="bi bi-printer me-1"></i> Print / PDF
+                                </button>
+                                <button type="button" id="stmtExportCsvBtn" class="btn btn-sm btn-outline-success w-100" title="Export CSV">
+                                    <i class="bi bi-download me-1"></i> CSV
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STATEMENT LOADING -->
+                    <div id="stmtLoadingSpinner" class="text-center py-4" style="display: none;">
+                        <div class="spinner-border text-primary" role="status"></div>
+                        <div class="small text-muted mt-2">Generating statement...</div>
+                    </div>
+
+                    <!-- OFFICIAL STATEMENT DOCUMENT -->
+                    <div id="stmtDocumentWrapper" class="content-card p-4 p-md-5" style="display: none;">
+
+                        <!-- BANK LETTERHEAD -->
+                        <div class="d-flex justify-content-between align-items-start border-bottom pb-4 mb-4 flex-wrap gap-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="brand-icon" style="background:#102f63; color:white; width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:24px;">
+                                    <i class="bi bi-bank2"></i>
+                                </div>
+                                <div>
+                                    <h4 class="fw-bold mb-0 text-primary">SecureBank</h4>
+                                    <small class="text-muted">Official Bank Account Statement</small>
+                                </div>
+                            </div>
+                            <div class="text-md-end small">
+                                <div class="fw-bold text-dark">Statement Generated:</div>
+                                <div class="text-secondary" id="stmtDocGeneratedAt">Loading...</div>
+                                <div class="text-muted" style="font-size: 11px;">Currency: LKR (Sri Lankan Rupee)</div>
+                            </div>
+                        </div>
+
+                        <!-- CUSTOMER & ACCOUNT DETAILS BOX -->
+                        <div class="row g-3 p-3 bg-light rounded border mb-4">
+                            <div class="col-6 col-md-3">
+                                <div class="text-muted small" style="font-size: 11px;">ACCOUNT HOLDER</div>
+                                <div class="fw-bold text-dark" id="stmtDocCustomerName">—</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="text-muted small" style="font-size: 11px;">ACCOUNT NUMBER</div>
+                                <div class="fw-bold text-primary font-monospace" id="stmtDocAccountNumber">—</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="text-muted small" style="font-size: 11px;">ACCOUNT TYPE</div>
+                                <div class="fw-bold text-dark" id="stmtDocAccountType">—</div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="text-muted small" style="font-size: 11px;">STATEMENT PERIOD</div>
+                                <div class="fw-bold text-dark" id="stmtDocPeriod">—</div>
+                            </div>
+                        </div>
+
+                        <!-- 4 METRIC SUMMARY BOXES -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 border rounded text-center bg-white shadow-sm">
+                                    <div class="text-muted small" style="font-size: 10px; font-weight:700; text-transform:uppercase;">Opening Balance</div>
+                                    <div class="fw-bold text-dark fs-6 mt-1" id="stmtMetricOpeningBal">LKR 0.00</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 border rounded text-center bg-white shadow-sm">
+                                    <div class="text-muted small" style="font-size: 10px; font-weight:700; text-transform:uppercase;">Total Inflows (+)</div>
+                                    <div class="fw-bold text-success fs-6 mt-1" id="stmtMetricTotalCredits">+LKR 0.00</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 border rounded text-center bg-white shadow-sm">
+                                    <div class="text-muted small" style="font-size: 10px; font-weight:700; text-transform:uppercase;">Total Outflows (-)</div>
+                                    <div class="fw-bold text-danger fs-6 mt-1" id="stmtMetricTotalDebits">-LKR 0.00</div>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <div class="p-3 border border-primary-subtle rounded text-center bg-primary-subtle">
+                                    <div class="text-primary small" style="font-size: 10px; font-weight:700; text-transform:uppercase;">Closing Balance</div>
+                                    <div class="fw-bold text-primary fs-6 mt-1" id="stmtMetricClosingBal">LKR 0.00</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CHRONOLOGICAL LEDGER ENTRIES TABLE -->
+                        <h6 class="fw-bold text-dark mb-3">Transaction & Ledger Details</h6>
+                        <div class="table-responsive">
+                            <table class="table table-custom">
+                                <thead>
+                                    <tr>
+                                        <th>Date & Time</th>
+                                        <th>Reference ID</th>
+                                        <th>Description</th>
+                                        <th class="text-end">Debit (-)</th>
+                                        <th class="text-end">Credit (+)</th>
+                                        <th class="text-end">Balance (LKR)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="stmtTableBody">
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted py-4">
+                                            Generating statement...
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- FOOTER NOTE -->
+                        <div class="mt-4 pt-3 border-top d-flex justify-content-between align-items-center text-muted small flex-wrap gap-2">
+                            <span>This is a computer-generated account statement and does not require a physical signature.</span>
+                            <span>SecureBank • Error Management System</span>
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+    </main>
+
+    <!-- TRANSACTION DETAIL MODAL -->
+    <div id="txnDetailModal" class="txn-modal-backdrop" role="dialog" aria-modal="true">
+        <div class="txn-modal">
+            <div class="txn-modal-header">
+                <div>
+                    <h6 class="fw-bold mb-0" style="color: var(--dark);">Transaction Receipt</h6>
+                    <small class="text-muted" id="modalTxnId">TXN-00000</small>
+                </div>
+                <button type="button" class="btn-close close-detail-modal" aria-label="Close"></button>
+            </div>
+
+            <div class="txn-modal-body">
+                <div class="text-center py-3 mb-3 border-bottom">
+                    <div class="text-muted small mb-1">TRANSACTION AMOUNT</div>
+                    <h3 class="fw-bold text-primary mb-2" id="modalAmount">LKR 0.00</h3>
+                    <div id="modalStatusBadge"></div>
+                </div>
+
+                <table class="receipt-table">
+                    <tbody>
+                        <tr>
+                            <td>Transaction Type</td>
+                            <td id="modalType">—</td>
+                        </tr>
+                        <tr>
+                            <td>Timestamp</td>
+                            <td id="modalDateTime">—</td>
+                        </tr>
+                        <tr>
+                            <td>From Account</td>
+                            <td id="modalFromAcc">—</td>
+                        </tr>
+                        <tr>
+                            <td>To Account</td>
+                            <td id="modalToAcc">—</td>
+                        </tr>
+                        <tr>
+                            <td>Post Balance</td>
+                            <td id="modalBalanceAfter">—</td>
+                        </tr>
+                        <tr id="modalFailureReasonRow" style="display: none;">
+                            <td class="text-danger">Failure Reason</td>
+                            <td id="modalFailureReason" class="text-danger fw-semibold">—</td>
+                        </tr>
+                        <tr id="modalReversalRow" style="display: none;">
+                            <td class="text-warning-emphasis">Reversal Status</td>
+                            <td id="modalReversalInfo" class="text-warning-emphasis fw-semibold">—</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="txn-modal-footer">
+                <button type="button" id="modalReverseTxnBtn" class="btn btn-sm btn-outline-warning" style="display: none;">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reverse Transaction
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary close-detail-modal">Close</button>
+                <button type="button" id="modalPrintReceiptBtn" class="btn btn-sm btn-primary">
+                    <i class="bi bi-printer me-1"></i> Print Receipt
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- REVERSAL CONFIRMATION MODAL -->
+    <div id="reversalConfirmModal" class="txn-modal-backdrop" role="dialog" aria-modal="true">
+        <div class="txn-modal" style="max-width: 520px;">
+            <div class="txn-modal-header bg-warning-subtle">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-exclamation-triangle-fill text-warning fs-5"></i>
+                    <div>
+                        <h6 class="fw-bold mb-0 text-dark">Confirm Transaction Reversal</h6>
+                        <small class="text-muted" id="revModalTxnId">TXN-00000</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close close-reversal-modal" aria-label="Close"></button>
+            </div>
+
+            <div class="txn-modal-body">
+                <div id="revModalErrorBanner" class="alert alert-danger py-2 px-3 small mb-3" style="display: none;"></div>
+                <div id="revModalEligibilityWarning" class="alert alert-warning py-2 px-3 small mb-3" style="display: none;"></div>
+
+                <div class="bg-light p-3 rounded mb-3 border">
+                    <div class="d-flex justify-content-between mb-1 small">
+                        <span class="text-muted">Transaction Type:</span>
+                        <strong id="revModalType">—</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 small">
+                        <span class="text-muted">Amount:</span>
+                        <strong class="text-primary" id="revModalAmount">LKR 0.00</strong>
+                    </div>
+                    <div class="small p-2 bg-white rounded border border-warning-subtle text-dark" id="revModalImpactSummary">
+                        Calculating financial impact...
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold" for="revModalReasonInput">Reversal Audit Reason <span class="text-danger">*</span></label>
+                    <input type="text" id="revModalReasonInput" class="form-control form-control-sm" placeholder="e.g. Customer request, duplicate transaction dispute" required />
+                    <div class="form-text" style="font-size: 11px;">A reason is mandatory for banking compliance and audit trail.</div>
+                </div>
+
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="revModalConfirmCheckbox" />
+                    <label class="form-check-label small" for="revModalConfirmCheckbox">
+                        I confirm that this transaction should be reversed and account balances adjusted atomically.
+                    </label>
+                </div>
+            </div>
+
+            <div class="txn-modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-secondary close-reversal-modal">Cancel</button>
+                <button type="button" id="revModalSubmitBtn" class="btn btn-sm btn-warning fw-semibold" disabled>
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Confirm & Reverse
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST CONTAINER -->
+    <div id="txnToastContainer" class="txn-toast-container"></div>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- MOBILE MENU SCRIPT -->
+    <script>
+        const menuToggle = document.getElementById("menuToggle");
+        const sidebar = document.getElementById("sidebar");
+
+        if (menuToggle && sidebar) {
+            menuToggle.addEventListener("click", function () {
+                sidebar.classList.toggle("show");
+            });
+
+            document.addEventListener("click", function (event) {
+                if (
+                    window.innerWidth <= 768 &&
+                    !sidebar.contains(event.target) &&
+                    !menuToggle.contains(event.target)
+                ) {
+                    sidebar.classList.remove("show");
+                }
+            });
+        }
+    </script>
+
+    <!-- Shared Utilities -->
+    <script src="js/transaction-utils.js"></script>
+    <script src="js/errorHandling.js"></script>
+
+    <!-- Transaction History (Member 4) -->
+    <script src="js/history.js"></script>
+
+    <!-- Transaction Reversal (Member 4) -->
+    <script src="js/reversal.js"></script>
+
+    <!-- Account Statements (Member 4) -->
+    <script src="js/statement.js"></script>
+</body>
+</html>
