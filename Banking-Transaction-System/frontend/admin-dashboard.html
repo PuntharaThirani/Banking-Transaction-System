@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -54,6 +55,13 @@
         <a href="#failedTransactions">
             <i class="bi bi-exclamation-triangle"></i>
             <span>Failed Transactions</span>
+        </a>
+
+        <!-- TRANSACTION REVERSAL MENU -->
+
+        <a href="#transactionReversal">
+            <i class="bi bi-arrow-counterclockwise"></i>
+            <span>Transaction Reversal</span>
         </a>
 
         <div class="menu-title">Account</div>
@@ -277,6 +285,63 @@
 
         </div>
 
+
+        <!-- TRANSACTION REVERSAL -->
+
+        <div class="content-card mb-4" id="transactionReversal">
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+
+                <h5 class="section-heading mb-0">
+                    <i class="bi bi-arrow-counterclockwise text-primary me-2"></i>
+                    Transaction Reversal
+                </h5>
+
+                <span class="badge bg-warning text-dark">
+                    Admin Only
+                </span>
+
+            </div>
+
+            <p class="text-muted">
+                Review eligible transactions and reverse them when necessary.
+                Original transaction records must be preserved.
+            </p>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover">
+
+                    <thead>
+                        <tr>
+                            <th>Transaction ID</th>
+                            <th>Transaction Type</th>
+                            <th>Account Number</th>
+                            <th>Amount</th>
+                            <th>Date</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="adminReversalTransactions">
+
+                        <tr>
+                            <td colspan="7" class="empty-message">
+                                Reversal records will appear here.
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+
+        <!-- FOOTER -->
 
         <div class="text-center text-muted small mt-4 mb-3">
             © 2026 Banking Transaction Error Management System

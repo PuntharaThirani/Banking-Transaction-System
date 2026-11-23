@@ -6,7 +6,7 @@ $host = "127.0.0.1";
 $port = "3306"; 
 $dbname = "banking_transaction_system";
 $username = "root";
-$password = "1234"; 
+$password = ""; 
 
 try {
     $dsn = "mysql:host=$host;port=$port;dbname=$dbname;charset=utf8mb4";

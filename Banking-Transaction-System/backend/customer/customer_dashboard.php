@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . "/../config/response.php";
@@ -8,7 +9,12 @@ requireMethod("GET");
 requireCustomer();
 
 try {
+
+    // 1. Get logged-in customer account ID
+
     $accountId = (int) $_SESSION["customer_account_id"];
+
+    // 2. Get customer account details
 
     $accountStmt = $pdo->prepare("
         SELECT
@@ -22,36 +28,62 @@ try {
         WHERE id = ?
         LIMIT 1
     ");
+
     $accountStmt->execute([$accountId]);
+
     $customer = $accountStmt->fetch(PDO::FETCH_ASSOC);
 
     if (!$customer) {
-        sendResponse(false, "Customer account not found.", [], 404);
+        sendResponse(
+            false,
+            "Customer account not found.",
+            [],
+            404
+        );
     }
 
-    $accNo = $customer["account_number"];
+    // 3. Get recent transactions separately
 
-    $transactionStmt = $pdo->prepare("
-        SELECT
-            transaction_id,
-            transaction_type,
-            from_account,
-            to_account,
-            amount,
-            status,
-            failure_reason,
-            created_at
-        FROM transactions
-        WHERE from_account = :acc1 OR to_account = :acc2
-        ORDER BY created_at DESC, id DESC
-        LIMIT 5
-    ");
-    $transactionStmt->execute([
-        ":acc1" => $accNo,
-        ":acc2" => $accNo
-    ]);
+    $transactions = [];
 
-    $transactions = $transactionStmt->fetchAll(PDO::FETCH_ASSOC);
+    try {
+
+        $accNo = $customer["account_number"];
+
+        $transactionStmt = $pdo->prepare("
+            SELECT
+                transaction_id,
+                transaction_type,
+                from_account,
+                to_account,
+                amount,
+                status,
+                created_at
+            FROM transactions
+            WHERE from_account = :acc1
+               OR to_account = :acc2
+            ORDER BY created_at DESC
+            LIMIT 5
+        ");
+
+        $transactionStmt->execute([
+            ":acc1" => $accNo,
+            ":acc2" => $accNo
+        ]);
+
+        $transactions = $transactionStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    } catch (PDOException $e) {
+
+        // Transaction query error should not stop account details
+        error_log(
+            "Customer Transactions Error: " . $e->getMessage()
+        );
+
+        $transactions = [];
+    }
+
+    // 4. Return dashboard data
 
     sendResponse(
         true,
@@ -61,11 +93,16 @@ try {
             "recent_transactions" => $transactions
         ]
     );
+
 } catch (PDOException $e) {
-    error_log("Customer Dashboard Error: " . $e->getMessage());
+
+    error_log(
+        "Customer Dashboard Database Error: " . $e->getMessage()
+    );
+
     sendResponse(
         false,
-        "Unable to load dashboard information.",
+        "Unable to load customer account information.",
         [],
         500
     );
