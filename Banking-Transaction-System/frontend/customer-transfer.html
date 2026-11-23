@@ -28,15 +28,17 @@
         .main-content { margin-left: 250px; min-height: 100vh; }
         .topbar { height: 75px; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 35px; }
         .topbar h5 { margin: 0; font-size: 16px; font-weight: 700; }
-        .profile { display: flex; align-items: center; gap: 12px; }
+        .profile { display: flex; align-items: center; gap: 12px; text-align: right; }
         .profile-icon { width: 38px; height: 38px; background: #e8f1ff; color: var(--primary); display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 17px; }
         .profile-name { font-size: 12px; font-weight: 700; }
-        .profile-role { color: var(--muted); font-size: 10px; margin-top: 3px; }
+        .profile-role { color: var(--muted); font-size: 10px; margin-top: 2px; }
         .page-content { padding: 35px; }
         .content-card { background: #fff; border: 1px solid var(--border); border-radius: 13px; padding: 24px; margin-bottom: 25px; }
         .txn-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 22px; align-items: start; }
         @media (max-width: 950px) { .txn-grid { grid-template-columns: 1fr; } }
-        .balance-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; background: #f4f7fc; border: 1px solid var(--border); border-radius: 9px; padding: 11px 15px; font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 12px; }
+        .balance-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; background: #f4f7fc; border: 1px solid var(--border); border-radius: 9px; padding: 11px 15px; font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 16px; }
+        .sender-readonly-box { background: #f8fafd; border: 1px solid #dbe4f0; border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600; color: var(--dark); display: flex; align-items: center; justify-content: space-between; }
+        .sender-lock-tag { font-size: 11px; font-weight: 600; color: var(--primary); background: #e8f1ff; padding: 3px 9px; border-radius: 999px; }
         .quick-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
         .quick-chip { border: 1px solid #cfe2fa; background: #eaf2ff; color: var(--primary); border-radius: 999px; padding: 5px 13px; font-size: 11px; font-weight: 700; cursor: pointer; }
         .quick-chip:hover { background: #d8e8ff; }
@@ -99,11 +101,11 @@
             </div>
 
             <div class="profile">
-                <div class="profile-icon"><i class="bi bi-person-fill"></i></div>
                 <div>
                     <div class="profile-name" id="customerNameTop">Customer</div>
-                    <div class="profile-role">Customer Account</div>
+                    <div class="profile-role" id="customerAccountBadge">Customer Account</div>
                 </div>
+                <div class="profile-icon"><i class="bi bi-person-fill"></i></div>
             </div>
         </header>
 
@@ -111,7 +113,7 @@
             <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                 <div>
                     <h2 class="fw-bold mb-1" style="font-size: 24px; color: var(--dark);">Money Transfer</h2>
-                    <p class="text-muted small mb-0">Transfer funds securely with account validation, duplicate ID protection, and rollback safety.</p>
+                    <p class="text-muted small mb-0">Transfer funds securely from your logged-in account.</p>
                 </div>
                 <a href="customer-dashboard.html" class="btn btn-outline-primary btn-sm">
                     <i class="bi bi-arrow-left me-1"></i> Back to Dashboard
@@ -123,29 +125,30 @@
             <div class="txn-grid">
                 <section class="content-card">
                     <h6 class="fw-bold mb-1" style="color: var(--dark);">Transfer Details</h6>
-                    <p class="text-muted small mb-3">Select sender and receiver accounts and enter a transfer amount.</p>
+                    <p class="text-muted small mb-3">Enter receiver details and amount to transfer.</p>
 
                     <div class="balance-bar">
-                        <span id="senderBalanceInfo">Sender Available Balance: LKR 0.00</span>
+                        <span id="senderBalanceInfo">Sender Available Balance: Loading...</span>
                         <span id="balanceAfterPreview">Balance after: —</span>
                     </div>
-                    <div id="receiverBalanceInfo" class="balance-bar" style="margin-bottom: 16px;">Receiver Balance: —</div>
 
                     <form id="transferForm" novalidate>
                         <div class="mb-3">
-                            <label class="form-label fw-semibold small" for="senderAccountSelect">Sender Account</label>
-                            <select id="senderAccountSelect" class="form-select" required>
-                                <option value="">Loading accounts...</option>
-                            </select>
+                            <label class="form-label fw-semibold small">Sender Account</label>
+                            <div class="sender-readonly-box">
+                                <span id="senderAccountDisplay">Loading your account...</span>
+                                <span class="sender-lock-tag"><i class="bi bi-lock-fill me-1"></i>Your Account</span>
+                            </div>
+                            <input type="hidden" id="senderAccountValue" value="" />
                         </div>
 
                         <div class="mb-3">
                             <label class="form-label fw-semibold small" for="receiverAccountSelect">Receiver Account</label>
                             <select id="receiverAccountSelect" class="form-select mb-2">
-                                <option value="">Loading accounts...</option>
+                                <option value="">-- Select receiver account --</option>
                             </select>
                             <input type="text" id="receiverAccountInput" class="form-control" maxlength="16" placeholder="Or type receiver account number" />
-                            <div id="accountFeedback" class="feedback-text feedback-neutral">Select sender and receiver accounts.</div>
+                            <div id="accountFeedback" class="feedback-text feedback-neutral">Select or enter a receiver account.</div>
                         </div>
 
                         <div class="mb-3">
@@ -172,7 +175,7 @@
                         </div>
 
                         <div class="d-flex justify-content-end gap-2">
-                            <button type="reset" class="btn-secondary-custom" onclick="setTimeout(() => document.getElementById('amountInput').dispatchEvent(new Event('input')), 0)">Clear</button>
+                            <button type="reset" id="resetTransferBtn" class="btn-secondary-custom">Clear</button>
                             <button type="submit" id="openConfirmBtn" class="btn-primary-custom" disabled>Continue to Transfer</button>
                         </div>
                     </form>
@@ -207,49 +210,8 @@
             menuToggle.addEventListener("click", () => sidebar.classList.toggle("show"));
         }
     </script>
-
-    
-    <script src="js/transaction-utils.js"></script>
-    <script src="js/errorHandling.js"></script>
-    <script src="js/transfer.js"></script>
-
-    <script>
-    document.addEventListener("DOMContentLoaded", async () => {
-        const nameTop = document.getElementById("customerNameTop");
-        const profileContainer = document.querySelector(".profile");
-        if (!nameTop && !profileContainer) return;
-
-        let badgeEl = document.getElementById("customerAccountBadge");
-        if (!badgeEl && nameTop && nameTop.parentElement) {
-            badgeEl = document.createElement("div");
-            badgeEl.id = "customerAccountBadge";
-            badgeEl.className = "profile-role";
-            nameTop.insertAdjacentElement("afterend", badgeEl);
-        }
-
-        try {
-            const res = await fetch("../backend/customer/customer_dashboard.php", {
-                credentials: "same-origin",
-                headers: { "Accept": "application/json" }
-            });
-            if (!res.ok) return;
-            const data = await res.json();
-            if (!data.success || !data.customer) return;
-
-            const cust = data.customer;
-            if (nameTop && cust.customer_name) {
-                nameTop.textContent = cust.customer_name;
-            }
-            if (badgeEl) {
-                const parts = [cust.account_type, cust.account_number].filter(Boolean);
-                if (parts.length > 0) {
-                    badgeEl.textContent = parts.join(" • ");
-                }
-            }
-        } catch (e) {
-            console.error("Failed to sync top-right customer profile:", e);
-        }
-    });
-</script>
+    <script src="js/transaction-utils.js?v=2"></script>
+    <script src="js/errorHandling.js?v=2"></script>
+    <script src="js/transfer.js?v=2"></script>
 </body>
 </html>
